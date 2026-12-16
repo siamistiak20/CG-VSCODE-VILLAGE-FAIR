@@ -22,6 +22,9 @@ GLfloat human2X =  0.12f, human2Dir = -1.0f;
 GLfloat human3X =  0.57f, human3Dir =  1.0f;
 GLfloat walkPhase = 0.0f;
 
+GLfloat wheelAngle = 0.0f;
+int wheelSpeed = 1; // Ferris wheel speed multiplier: -3x to +3x
+
 
 
 // Outlined Circle
@@ -119,6 +122,9 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
     glTranslatef(dx, dy, 0.0f);
     glScalef(scale, scale, 1.0f);
 
+    bool wearRaincoat = (style == 2 && rainFactor > 0.15f);
+    bool holdUmbrella = (style != 2 && rainFactor > 0.10f);
+
     // Ground shadow
     glPushMatrix();
         glTranslatef(-0.300f, -0.665f, 0.0f);
@@ -126,6 +132,14 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
         glColor4ub(170, 120, 70, 95);
         circleFill(0.0f, 0.0f, 0.042f);
     glPopMatrix();
+
+    // Kid's raincoat hood (behind head)
+    if (wearRaincoat) {
+        glColor3ub(248, 188, 16);
+        circleFill(-0.300f, -0.190f, 0.055f);
+        glColor3ub(218, 152, 8);
+        circleLine(-0.300f, -0.190f, 0.055f);
+    }
 
     // Woman's tied-back hair bun (drawn behind head)
     if (style == 1) {
@@ -140,10 +154,12 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
         glLineWidth(1.0f);
     }
 
-    // Ears
-    glColor3ub(224, 168, 124);
-    circleFill(-0.322f, -0.198f, 0.0085f);
-    circleFill(-0.278f, -0.198f, 0.0085f);
+    // Ears (tucked inside hood when kid wears raincoat)
+    if (!wearRaincoat) {
+        glColor3ub(224, 168, 124);
+        circleFill(-0.322f, -0.198f, 0.0085f);
+        circleFill(-0.278f, -0.198f, 0.0085f);
+    }
 
     // Head
     glColor3ub(235, 180, 136);
@@ -162,6 +178,15 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
         glVertex2f(-0.300f, -0.171f);
         glVertex2f(-0.314f, -0.174f);
     glEnd();
+
+    // Kid's hood side rim framing the face
+    if (wearRaincoat) {
+        glColor3ub(252, 198, 24);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.327f, -0.236f); glVertex2f(-0.319f, -0.236f); glVertex2f(-0.319f, -0.158f); glVertex2f(-0.327f, -0.158f);
+            glVertex2f(-0.281f, -0.236f); glVertex2f(-0.273f, -0.236f); glVertex2f(-0.273f, -0.158f); glVertex2f(-0.281f, -0.158f);
+        glEnd();
+    }
 
     // Eyes, eyebrows, subtle smile
     glColor3ub(30, 24, 22);
@@ -189,53 +214,114 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
         glVertex2f(-0.308f, -0.262f);
     glEnd();
 
-    // Shirt / upper body (natural shoulder-to-waist taper)
-    glColor3ub(shirtR, shirtG, shirtB);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.309f, -0.256f);
-        glVertex2f(-0.291f, -0.256f);
-        glVertex2f(-0.262f, -0.274f);
-        glVertex2f(-0.271f, -0.442f);
-        glVertex2f(-0.329f, -0.442f);
-        glVertex2f(-0.338f, -0.274f);
-    glEnd();
+    // Shirt / upper body (or longer flared raincoat for kid)
+    if (wearRaincoat) {
+        glColor3ub(252, 196, 22);
+        glBegin(GL_POLYGON);
+            glVertex2f(-0.312f, -0.252f);
+            glVertex2f(-0.288f, -0.252f);
+            glVertex2f(-0.260f, -0.274f);
+            glVertex2f(-0.254f, -0.495f);
+            glVertex2f(-0.346f, -0.495f);
+            glVertex2f(-0.340f, -0.274f);
+        glEnd();
+        // Raincoat collar & front storm flap
+        glColor3ub(228, 158, 12);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.304f, -0.256f);
+            glVertex2f(-0.296f, -0.256f);
+            glVertex2f(-0.296f, -0.495f);
+            glVertex2f(-0.304f, -0.495f);
+        glEnd();
+        glColor3ub(214, 142, 10);
+        glLineWidth(1.5f);
+        glBegin(GL_LINES);
+            glVertex2f(-0.346f, -0.492f); glVertex2f(-0.254f, -0.492f);
+        glEnd();
+        glLineWidth(1.0f);
+    } else {
+        glColor3ub(shirtR, shirtG, shirtB);
+        glBegin(GL_POLYGON);
+            glVertex2f(-0.309f, -0.256f);
+            glVertex2f(-0.291f, -0.256f);
+            glVertex2f(-0.262f, -0.274f);
+            glVertex2f(-0.271f, -0.442f);
+            glVertex2f(-0.329f, -0.442f);
+            glVertex2f(-0.338f, -0.274f);
+        glEnd();
+    }
 
-    // Sleeves matching shirt
-    glBegin(GL_QUADS);
-        glVertex2f(-0.338f, -0.274f);
-        glVertex2f(-0.329f, -0.304f);
-        glVertex2f(-0.337f, -0.352f);
-        glVertex2f(-0.353f, -0.344f);
+    // Sleeves matching shirt (or full-length raincoat sleeves)
+    if (wearRaincoat) {
+        glColor3ub(252, 196, 22);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.340f, -0.274f);
+            glVertex2f(-0.330f, -0.304f);
+            glVertex2f(-0.344f, -0.432f);
+            glVertex2f(-0.358f, -0.428f);
 
-        glVertex2f(-0.262f, -0.274f);
-        glVertex2f(-0.247f, -0.344f);
-        glVertex2f(-0.263f, -0.352f);
-        glVertex2f(-0.271f, -0.304f);
-    glEnd();
+            glVertex2f(-0.260f, -0.274f);
+            glVertex2f(-0.242f, -0.428f);
+            glVertex2f(-0.256f, -0.432f);
+            glVertex2f(-0.270f, -0.304f);
+        glEnd();
+    } else {
+        glColor3ub(shirtR, shirtG, shirtB);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.338f, -0.274f);
+            glVertex2f(-0.329f, -0.304f);
+            glVertex2f(-0.337f, -0.352f);
+            glVertex2f(-0.353f, -0.344f);
 
-    // Collar / neckline
-    glColor3ub(248, 236, 215);
-    glBegin(GL_TRIANGLES);
-        glVertex2f(-0.310f, -0.256f);
-        glVertex2f(-0.290f, -0.256f);
-        glVertex2f(-0.300f, -0.280f);
-    glEnd();
+            glVertex2f(-0.262f, -0.274f);
+            glVertex2f(-0.247f, -0.344f);
+            glVertex2f(-0.263f, -0.352f);
+            glVertex2f(-0.271f, -0.304f);
+        glEnd();
+    }
 
-    // Forearms and hands (slimmer, natural downward angle)
+    // Collar / neckline (when not in raincoat)
+    if (!wearRaincoat) {
+        glColor3ub(248, 236, 215);
+        glBegin(GL_TRIANGLES);
+            glVertex2f(-0.310f, -0.256f);
+            glVertex2f(-0.290f, -0.256f);
+            glVertex2f(-0.300f, -0.280f);
+        glEnd();
+    }
+
+    // Forearms and hands
     glColor3ub(235, 180, 136);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.351f, -0.346f);
-        glVertex2f(-0.339f, -0.350f);
-        glVertex2f(-0.345f, -0.436f);
-        glVertex2f(-0.357f, -0.434f);
-
-        glVertex2f(-0.261f, -0.350f);
-        glVertex2f(-0.249f, -0.346f);
-        glVertex2f(-0.243f, -0.434f);
-        glVertex2f(-0.255f, -0.436f);
-    glEnd();
+    if (!wearRaincoat) {
+        glBegin(GL_QUADS);
+            glVertex2f(-0.351f, -0.346f);
+            glVertex2f(-0.339f, -0.350f);
+            glVertex2f(-0.345f, -0.436f);
+            glVertex2f(-0.357f, -0.434f);
+        glEnd();
+    }
     circleFill(-0.351f, -0.439f, 0.013f);
-    circleFill(-0.249f, -0.439f, 0.013f);
+
+    if (holdUmbrella) {
+        // Right forearm raised slightly to hold umbrella handle
+        glBegin(GL_QUADS);
+            glVertex2f(-0.261f, -0.350f);
+            glVertex2f(-0.249f, -0.346f);
+            glVertex2f(-0.236f, -0.376f);
+            glVertex2f(-0.248f, -0.382f);
+        glEnd();
+        circleFill(-0.242f, -0.378f, 0.013f);
+    } else {
+        if (!wearRaincoat) {
+            glBegin(GL_QUADS);
+                glVertex2f(-0.261f, -0.350f);
+                glVertex2f(-0.249f, -0.346f);
+                glVertex2f(-0.243f, -0.434f);
+                glVertex2f(-0.255f, -0.436f);
+            glEnd();
+        }
+        circleFill(-0.249f, -0.439f, 0.013f);
+    }
 
     if (style == 1) {
         // Long colourful sari skirt with draped pallu and gold border
@@ -282,14 +368,16 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
             glVertex2f(-0.291f, -0.672f);
         glEnd();
     } else {
-        // Belt
-        glColor3ub(48, 32, 22);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.329f, -0.434f);
-            glVertex2f(-0.271f, -0.434f);
-            glVertex2f(-0.271f, -0.446f);
-            glVertex2f(-0.329f, -0.446f);
-        glEnd();
+        if (!wearRaincoat) {
+            // Belt
+            glColor3ub(48, 32, 22);
+            glBegin(GL_QUADS);
+                glVertex2f(-0.329f, -0.434f);
+                glVertex2f(-0.271f, -0.434f);
+                glVertex2f(-0.271f, -0.446f);
+                glVertex2f(-0.329f, -0.446f);
+            glEnd();
+        }
 
         // Two proportional trouser legs
         glColor3ub(40, 62, 118);
@@ -305,25 +393,77 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
             glVertex2f(-0.294f, -0.635f);
         glEnd();
 
-        // Shoes
-        glColor3ub(35, 27, 23);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.336f, -0.635f);
-            glVertex2f(-0.305f, -0.635f);
-            glVertex2f(-0.305f, -0.658f);
-            glVertex2f(-0.340f, -0.658f);
+        // Shoes (or yellow rain boots for kid when raining)
+        if (wearRaincoat) {
+            glColor3ub(235, 170, 18);
+            glBegin(GL_QUADS);
+                glVertex2f(-0.334f, -0.598f); glVertex2f(-0.304f, -0.598f); glVertex2f(-0.304f, -0.658f); glVertex2f(-0.340f, -0.658f);
+                glVertex2f(-0.296f, -0.598f); glVertex2f(-0.266f, -0.598f); glVertex2f(-0.260f, -0.658f); glVertex2f(-0.296f, -0.658f);
+            glEnd();
+        } else {
+            glColor3ub(35, 27, 23);
+            glBegin(GL_QUADS);
+                glVertex2f(-0.336f, -0.635f);
+                glVertex2f(-0.305f, -0.635f);
+                glVertex2f(-0.305f, -0.658f);
+                glVertex2f(-0.340f, -0.658f);
 
-            glVertex2f(-0.295f, -0.635f);
-            glVertex2f(-0.264f, -0.635f);
-            glVertex2f(-0.260f, -0.658f);
-            glVertex2f(-0.295f, -0.658f);
-        glEnd();
+                glVertex2f(-0.295f, -0.635f);
+                glVertex2f(-0.264f, -0.635f);
+                glVertex2f(-0.260f, -0.658f);
+                glVertex2f(-0.295f, -0.658f);
+            glEnd();
+        }
 
-        // Shirt buttons
-        glColor3ub(245, 225, 180);
+        // Shirt / raincoat buttons
+        glColor3ub(wearRaincoat ? 205 : 245, wearRaincoat ? 130 : 225, wearRaincoat ? 10 : 180);
         circleFill(-0.300f, -0.308f, 0.0045f);
         circleFill(-0.300f, -0.342f, 0.0045f);
         circleFill(-0.300f, -0.376f, 0.0045f);
+    }
+
+    // Umbrella carried by adult visitors during rain
+    if (holdUmbrella) {
+        GLfloat umbOpen = (rainFactor - 0.10f) / 0.90f;
+        if (umbOpen > 1.0f) umbOpen = 1.0f;
+        GLfloat umbRx = 0.095f * umbOpen;
+        GLfloat umbRy = 0.062f * umbOpen;
+        GLfloat topX = -0.285f;
+        GLfloat topY = -0.052f;
+        GLfloat rimY = -0.102f;
+
+        // Shaft & handle
+        glColor3ub(55, 45, 40);
+        glLineWidth(2.4f);
+        glBegin(GL_LINES);
+            glVertex2f(-0.242f, -0.378f);
+            glVertex2f(topX, topY + 0.012f);
+            glVertex2f(-0.242f, -0.378f);
+            glVertex2f(-0.240f, -0.404f);
+        glEnd();
+        glLineWidth(1.0f);
+
+        // Multi-panel dome canopy
+        int segs = 24;
+        for (int s = 0; s < segs; s++) {
+            GLfloat a0 = (GLfloat)(PI * s / segs);
+            GLfloat a1 = (GLfloat)(PI * (s + 1) / segs);
+            if ((s / 4) % 2 == 0) {
+                if (style == 1) glColor3ub(210, 42, 72);
+                else glColor3ub(28, 78, 156);
+            } else {
+                if (style == 1) glColor3ub(248, 224, 230);
+                else glColor3ub(58, 136, 212);
+            }
+            glBegin(GL_TRIANGLES);
+                glVertex2f(topX, topY);
+                glVertex2f(topX + umbRx * cos(a0), rimY + umbRy * sin(a0));
+                glVertex2f(topX + umbRx * cos(a1), rimY + umbRy * sin(a1));
+            glEnd();
+        }
+        // Finial tip at top of umbrella
+        glColor3ub(55, 45, 40);
+        circleFill(topX, topY + 0.012f, 0.005f);
     }
 
     glPopMatrix();
@@ -500,6 +640,45 @@ void drawCoordinateStructureAndPerson()
     circleLine(0.17f, -0.205f, 0.024f);
     circleLine(0.24f, -0.205f, 0.024f);
     circleLine(0.31f, -0.205f, 0.024f);
+
+    // Roll-down shutter closes this stall at night
+    if (nightFactor > 0.01f) {
+        GLfloat sTop = -0.085f;
+        GLfloat sBot = -0.085f - 0.140f * nightFactor;
+        glColor3ub(92, 98, 108);
+        glBegin(GL_QUADS);
+            glVertex2f(0.115f, sTop);
+            glVertex2f(0.345f, sTop);
+            glVertex2f(0.345f, sBot);
+            glVertex2f(0.115f, sBot);
+        glEnd();
+        glColor3ub(64, 70, 78);
+        glLineWidth(1.2f);
+        glBegin(GL_LINES);
+        for (GLfloat y = sTop - 0.022f; y > sBot + 0.008f; y -= 0.022f) {
+            glVertex2f(0.115f, y); glVertex2f(0.345f, y);
+        }
+        glEnd();
+        glColor3ub(54, 58, 66);
+        glBegin(GL_QUADS);
+            glVertex2f(0.115f, sBot + 0.010f);
+            glVertex2f(0.345f, sBot + 0.010f);
+            glVertex2f(0.345f, sBot);
+            glVertex2f(0.115f, sBot);
+        glEnd();
+        glLineWidth(1.0f);
+        if (nightFactor > 0.65f) {
+            glColor3ub(135, 32, 32);
+            glBegin(GL_QUADS);
+                glVertex2f(0.185f, -0.140f); glVertex2f(0.275f, -0.140f);
+                glVertex2f(0.275f, -0.180f); glVertex2f(0.185f, -0.180f);
+            glEnd();
+            glColor3ub(240, 235, 225);
+            glRasterPos2f(0.197f, -0.167f);
+            const char cls[] = "CLOSED";
+            for (int c = 0; cls[c] != '\0'; c++) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_10, cls[c]);
+        }
+    }
 }
 
 
@@ -709,6 +888,45 @@ void drawPinwheelStall()
     circleFill(-0.16f, 0.015f, 0.010f);
     circleFill( 0.00f, 0.015f, 0.010f);
     circleFill( 0.16f, 0.015f, 0.010f);
+
+    // Roll-down shutter closes pinwheel stall at night
+    if (nightFactor > 0.01f) {
+        GLfloat sTop = 0.095f;
+        GLfloat sBot = 0.095f - 0.170f * nightFactor;
+        glColor3ub(92, 98, 108);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.25f, sTop);
+            glVertex2f( 0.25f, sTop);
+            glVertex2f( 0.25f, sBot);
+            glVertex2f(-0.25f, sBot);
+        glEnd();
+        glColor3ub(64, 70, 78);
+        glLineWidth(1.2f);
+        glBegin(GL_LINES);
+        for (GLfloat y = sTop - 0.026f; y > sBot + 0.008f; y -= 0.026f) {
+            glVertex2f(-0.25f, y); glVertex2f(0.25f, y);
+        }
+        glEnd();
+        glColor3ub(54, 58, 66);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.25f, sBot + 0.012f);
+            glVertex2f( 0.25f, sBot + 0.012f);
+            glVertex2f( 0.25f, sBot);
+            glVertex2f(-0.25f, sBot);
+        glEnd();
+        glLineWidth(1.0f);
+        if (nightFactor > 0.65f) {
+            glColor3ub(135, 32, 32);
+            glBegin(GL_QUADS);
+                glVertex2f(-0.095f, 0.030f); glVertex2f(0.095f, 0.030f);
+                glVertex2f( 0.095f,-0.025f); glVertex2f(-0.095f,-0.025f);
+            glEnd();
+            glColor3ub(240, 235, 225);
+            glRasterPos2f(-0.068f, -0.007f);
+            const char cls[] = "CLOSED";
+            for (int c = 0; cls[c] != '\0'; c++) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_10, cls[c]);
+        }
+    }
 
     glPopMatrix();
 }
@@ -1115,12 +1333,12 @@ void display() {
     glLineWidth(2.0f);
     circleLine(0.54f, 0.44f, 0.18f);
 
-    // 8 Radial Spokes
+    // 8 Radial Spokes (rotating with wheelAngle)
     glColor3ub(150, 102, 56);
     glLineWidth(2.5f);
     glBegin(GL_LINES);
     for (int k = 0; k < 8; k++) {
-        GLfloat a = (GLfloat)(k * PI / 4.0);
+        GLfloat a = wheelAngle + (GLfloat)(k * PI / 4.0);
         GLfloat rx = 0.54f + 0.14f * cos(a);
         GLfloat ry = 0.44f + 0.28f * sin(a);
         glVertex2f(0.54f, 0.44f);
@@ -1136,9 +1354,9 @@ void display() {
     circleLine(0.54f, 0.44f, 0.055f);
     circleFill(0.54f, 0.44f, 0.015f);
 
-    // 8 Hanging Gondola Cabins
+    // 8 Hanging Gondola Cabins (staying upright as wheel rotates)
     for (int k = 0; k < 8; k++) {
-        GLfloat a = (GLfloat)(k * PI / 4.0);
+        GLfloat a = wheelAngle + (GLfloat)(k * PI / 4.0);
         GLfloat cx = 0.54f + 0.14f * cos(a);
         GLfloat cy = 0.44f + 0.28f * sin(a);
 
@@ -1341,6 +1559,45 @@ void display() {
     circleLine(-0.80f, -0.205f, 0.026f);
     circleLine(-0.68f, -0.205f, 0.026f);
     circleLine(-0.56f, -0.205f, 0.026f);
+
+    // Roll-down shutter closes left market stall at night
+    if (nightFactor > 0.01f) {
+        GLfloat sTop = -0.075f;
+        GLfloat sBot = -0.075f - 0.150f * nightFactor;
+        glColor3ub(92, 98, 108);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.86f, sTop);
+            glVertex2f(-0.50f, sTop);
+            glVertex2f(-0.50f, sBot);
+            glVertex2f(-0.86f, sBot);
+        glEnd();
+        glColor3ub(64, 70, 78);
+        glLineWidth(1.2f);
+        glBegin(GL_LINES);
+        for (GLfloat y = sTop - 0.022f; y > sBot + 0.008f; y -= 0.022f) {
+            glVertex2f(-0.86f, y); glVertex2f(-0.50f, y);
+        }
+        glEnd();
+        glColor3ub(54, 58, 66);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.86f, sBot + 0.010f);
+            glVertex2f(-0.50f, sBot + 0.010f);
+            glVertex2f(-0.50f, sBot);
+            glVertex2f(-0.86f, sBot);
+        glEnd();
+        glLineWidth(1.0f);
+        if (nightFactor > 0.65f) {
+            glColor3ub(135, 32, 32);
+            glBegin(GL_QUADS);
+                glVertex2f(-0.725f, -0.130f); glVertex2f(-0.635f, -0.130f);
+                glVertex2f(-0.635f, -0.172f); glVertex2f(-0.725f, -0.172f);
+            glEnd();
+            glColor3ub(240, 235, 225);
+            glRasterPos2f(-0.713f, -0.158f);
+            const char cls[] = "CLOSED";
+            for (int c = 0; cls[c] != '\0'; c++) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_10, cls[c]);
+        }
+    }
 
 
     // Left Pillar
@@ -1686,8 +1943,8 @@ void display() {
     // Visitor 2 - purple sari
     drawCarnivalHuman(human2X, -0.085f + bob2, 0.92f, 150, 30, 190, 1);
 
-    // Visitor 3 - yellow shirt, smaller child
-    drawCarnivalHuman(human3X, -0.265f + bob3, 0.72f, 245, 220, 20, 0);
+    // Visitor 3 - yellow shirt, smaller child (wears yellow raincoat when raining)
+    drawCarnivalHuman(human3X, -0.265f + bob3, 0.72f, 245, 220, 20, 2);
 
     // ==============================
     // Green Bushes Behind the Fences (round overlapping foliage + 5-petal flowers)
@@ -1830,30 +2087,24 @@ void display() {
             glVertex2f( 0.053f, -0.041f); glVertex2f( 0.071f, -0.041f); glVertex2f( 0.071f, -0.015f); glVertex2f( 0.053f, -0.015f);
         glEnd();
 
-        // Warm carnival string lights along Entry Gate, Stalls, and Ferris Wheel
+        // Warm carnival lights along Entry Gate and Ferris Wheel (all shops are closed at night)
         const GLfloat bulbX[] = {
-            -0.36f, -0.26f, -0.16f, -0.06f, 0.04f, 0.14f,
-            -0.88f, -0.78f, -0.68f, -0.58f, -0.48f,
-             0.10f,  0.17f,  0.24f,  0.31f,  0.37f,
-             0.54f,  0.62f,  0.70f,  0.78f,  0.86f
+            -0.36f, -0.26f, -0.16f, -0.06f, 0.04f, 0.14f
         };
         const GLfloat bulbY[] = {
-             0.47f,  0.46f,  0.46f,  0.46f,  0.46f,  0.47f,
-            -0.065f, -0.065f, -0.065f, -0.065f, -0.065f,
-            -0.070f, -0.070f, -0.070f, -0.070f, -0.070f,
-            -0.115f, -0.115f, -0.115f, -0.115f, -0.115f
+             0.47f,  0.46f,  0.46f,  0.46f,  0.46f,  0.47f
         };
-        for (int b = 0; b < 21; b++) {
+        for (int b = 0; b < 6; b++) {
             glColor4ub(255, 225, 110, (GLubyte)(95.0f * nightFactor));
             circleFill(bulbX[b], bulbY[b], 0.016f);
             glColor4ub(255, 245, 185, (GLubyte)(245.0f * nightFactor));
             circleFill(bulbX[b], bulbY[b], 0.007f);
         }
-        // Ferris wheel hub & cabin glow
+        // Ferris wheel hub & rotating cabin glow
         glColor4ub(255, 220, 100, (GLubyte)(105.0f * nightFactor));
         circleFill(0.54f, 0.44f, 0.030f);
         for (int k = 0; k < 8; k++) {
-            GLfloat a = (GLfloat)(k * PI / 4.0);
+            GLfloat a = wheelAngle + (GLfloat)(k * PI / 4.0);
             GLfloat cx = 0.54f + 0.14f * cos(a);
             GLfloat cy = 0.44f + 0.28f * sin(a);
             glColor4ub(255, 225, 115, (GLubyte)(165.0f * nightFactor));
@@ -1910,7 +2161,18 @@ void keyboard(unsigned char key, int x, int y) {
     }
 }
 
+void specialKeys(int key, int x, int y) {
+    if (key == GLUT_KEY_UP) {
+        if (wheelSpeed < 3) wheelSpeed++;
+    } else if (key == GLUT_KEY_DOWN) {
+        if (wheelSpeed > -3) wheelSpeed--;
+    }
+}
+
 void timer(int value) {
+    // Rotate Ferris wheel based on speed multiplier (-3x to +3x)
+    wheelAngle += wheelSpeed * 0.010f;
+
     // Move the three carnival visitors smoothly left and right
     walkPhase += 0.14f;
 
@@ -1987,6 +2249,8 @@ int main(int argc, char** argv) {
    glutDisplayFunc(display);
 
    glutKeyboardFunc(keyboard);
+
+   glutSpecialFunc(specialKeys);
 
    glutTimerFunc(16, timer, 0);
 
