@@ -10,6 +10,18 @@
 
 #define PI 3.14159265358979323846
 
+// Animation and environment state
+bool isNight = false;
+bool isRaining = false;
+GLfloat nightFactor = 0.0f;
+GLfloat rainFactor = 0.0f;
+GLfloat rainOffset = 0.0f;
+
+GLfloat human1X = -0.27f, human1Dir =  1.0f;
+GLfloat human2X =  0.12f, human2Dir = -1.0f;
+GLfloat human3X =  0.57f, human3Dir =  1.0f;
+GLfloat walkPhase = 0.0f;
+
 
 
 // Outlined Circle
@@ -869,42 +881,41 @@ void display() {
 
 
 
+   GLfloat skyDay = 1.0f - nightFactor;
+   GLfloat skyMist = 0.35f * rainFactor * skyDay;
+
    glBegin(GL_QUADS);
-
-
-
-        // Bottom Left - Light Sky Blue
-
-        glColor3f(0.72f, 0.89f, 1.0f);
-
+        // Bottom Left
+        glColor3f(
+            (0.72f * skyDay + 0.09f * nightFactor) * (1.0f - skyMist) + 0.42f * skyMist,
+            (0.89f * skyDay + 0.14f * nightFactor) * (1.0f - skyMist) + 0.48f * skyMist,
+            (1.00f * skyDay + 0.30f * nightFactor) * (1.0f - skyMist) + 0.56f * skyMist
+        );
         glVertex2f(-1.0f, -0.1f);
 
-
-
-        // Bottom Right - Pale Sky Blue
-
-        glColor3f(0.82f, 0.94f, 1.0f);
-
+        // Bottom Right
+        glColor3f(
+            (0.82f * skyDay + 0.11f * nightFactor) * (1.0f - skyMist) + 0.45f * skyMist,
+            (0.94f * skyDay + 0.17f * nightFactor) * (1.0f - skyMist) + 0.51f * skyMist,
+            (1.00f * skyDay + 0.34f * nightFactor) * (1.0f - skyMist) + 0.58f * skyMist
+        );
         glVertex2f(1.0f, -0.1f);
 
-
-
-        // Top Right - Medium Sky Blue
-
-        glColor3f(0.35f, 0.70f, 0.95f);
-
+        // Top Right
+        glColor3f(
+            (0.35f * skyDay + 0.02f * nightFactor) * (1.0f - skyMist) + 0.30f * skyMist,
+            (0.70f * skyDay + 0.04f * nightFactor) * (1.0f - skyMist) + 0.36f * skyMist,
+            (0.95f * skyDay + 0.14f * nightFactor) * (1.0f - skyMist) + 0.44f * skyMist
+        );
         glVertex2f(1.0f, 1.0f);
 
-
-
-        // Top Left - Deep Sky Blue
-
-        glColor3f(0.25f, 0.60f, 0.90f);
-
+        // Top Left
+        glColor3f(
+            (0.25f * skyDay + 0.01f * nightFactor) * (1.0f - skyMist) + 0.28f * skyMist,
+            (0.60f * skyDay + 0.03f * nightFactor) * (1.0f - skyMist) + 0.34f * skyMist,
+            (0.90f * skyDay + 0.11f * nightFactor) * (1.0f - skyMist) + 0.42f * skyMist
+        );
         glVertex2f(-1.0f, 1.0f);
-
-
-
     glEnd();
 
 
@@ -939,26 +950,38 @@ void display() {
         glVertex2f(-0.36f, -0.22f);
     glEnd();
 
-    // Soft glowing sun (true circle with warm halo)
-    glColor4ub(255, 224, 92, 55);
-    circleFill(0.84f, 0.80f, 0.145f);
-    glColor4ub(255, 218, 62, 110);
-    circleFill(0.84f, 0.80f, 0.118f);
-    glColor3ub(255, 215, 42);
-    circleFill(0.84f, 0.80f, 0.095f);
-    glColor3ub(255, 238, 125);
-    circleFill(0.84f, 0.80f, 0.068f);
+    // Soft glowing sun (fades and sets smoothly during Day -> Night transition)
+    GLfloat sunVis = (1.0f - nightFactor) * (1.0f - 0.55f * rainFactor);
+    if (sunVis > 0.01f) {
+        GLfloat sunY = 0.80f - 0.32f * nightFactor;
+        glColor4ub(255, 224, 92, (GLubyte)(55.0f * sunVis));
+        circleFill(0.84f, sunY, 0.145f);
+        glColor4ub(255, 218, 62, (GLubyte)(110.0f * sunVis));
+        circleFill(0.84f, sunY, 0.118f);
+        glColor4ub(255, 215, 42, (GLubyte)(255.0f * sunVis));
+        circleFill(0.84f, sunY, 0.095f);
+        glColor4ub(255, 238, 125, (GLubyte)(255.0f * sunVis));
+        circleFill(0.84f, sunY, 0.068f);
+    }
+
+    // Cloud colors smoothly adapt for day, rain, and night
+    GLubyte cShadR = (GLubyte)((226.0f * skyDay + 48.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 150.0f * 0.25f * rainFactor);
+    GLubyte cShadG = (GLubyte)((238.0f * skyDay + 60.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 160.0f * 0.25f * rainFactor);
+    GLubyte cShadB = (GLubyte)((250.0f * skyDay + 92.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 172.0f * 0.25f * rainFactor);
+    GLubyte cTopR  = (GLubyte)((255.0f * skyDay + 72.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 185.0f * 0.25f * rainFactor);
+    GLubyte cTopG  = (GLubyte)((255.0f * skyDay + 86.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 195.0f * 0.25f * rainFactor);
+    GLubyte cTopB  = (GLubyte)((255.0f * skyDay + 122.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 206.0f * 0.25f * rainFactor);
 
     // ==============================
     // Cloud 1 - Upper Left (round fluffy puffs + soft underside)
     // ==============================
-    glColor3ub(226, 238, 250);
+    glColor3ub(cShadR, cShadG, cShadB);
     circleFill(-0.84f, 0.72f, 0.072f);
     circleFill(-0.77f, 0.71f, 0.085f);
     circleFill(-0.70f, 0.72f, 0.074f);
     circleFill(-0.64f, 0.72f, 0.056f);
 
-    glColor3ub(255, 255, 255);
+    glColor3ub(cTopR, cTopG, cTopB);
     circleFill(-0.84f, 0.74f, 0.072f);
     circleFill(-0.77f, 0.78f, 0.102f);
     circleFill(-0.70f, 0.75f, 0.082f);
@@ -967,12 +990,12 @@ void display() {
     // ==============================
     // Cloud 2 - Upper Middle
     // ==============================
-    glColor3ub(226, 238, 250);
+    glColor3ub(cShadR, cShadG, cShadB);
     circleFill(-0.24f, 0.74f, 0.072f);
     circleFill(-0.16f, 0.73f, 0.090f);
     circleFill(-0.08f, 0.74f, 0.072f);
 
-    glColor3ub(255, 255, 255);
+    glColor3ub(cTopR, cTopG, cTopB);
     circleFill(-0.24f, 0.76f, 0.074f);
     circleFill(-0.16f, 0.79f, 0.108f);
     circleFill(-0.08f, 0.76f, 0.078f);
@@ -980,12 +1003,12 @@ void display() {
     // ==============================
     // Cloud 3 - Middle Sky
     // ==============================
-    glColor3ub(226, 238, 250);
+    glColor3ub(cShadR, cShadG, cShadB);
     circleFill(0.03f, 0.54f, 0.062f);
     circleFill(0.10f, 0.53f, 0.078f);
     circleFill(0.17f, 0.54f, 0.062f);
 
-    glColor3ub(255, 255, 255);
+    glColor3ub(cTopR, cTopG, cTopB);
     circleFill(0.03f, 0.56f, 0.064f);
     circleFill(0.10f, 0.58f, 0.092f);
     circleFill(0.17f, 0.56f, 0.066f);
@@ -1651,18 +1674,20 @@ void display() {
     drawPinwheelStall(); // Newly added pinwheel stall
 
     // ==========================================
-    // THREE CARNIVAL VISITORS
-    // Based on the proportions of the supplied Human 1 coordinates
+    // THREE CARNIVAL VISITORS (moving left and right with walking bounce)
     // ==========================================
+    GLfloat bob1 = 0.005f * fabs(sin(walkPhase));
+    GLfloat bob2 = 0.005f * fabs(sin(walkPhase + 1.2f));
+    GLfloat bob3 = 0.004f * fabs(sin(walkPhase * 1.15f + 2.4f));
 
     // Visitor 1 - blue shirt and trousers
-    drawCarnivalHuman(-0.27f, -0.085f, 0.92f, 25, 75, 220, 0);
+    drawCarnivalHuman(human1X, -0.085f + bob1, 0.92f, 25, 75, 220, 0);
 
     // Visitor 2 - purple sari
-    drawCarnivalHuman(0.12f, -0.085f, 0.92f, 150, 30, 190, 1);
+    drawCarnivalHuman(human2X, -0.085f + bob2, 0.92f, 150, 30, 190, 1);
 
     // Visitor 3 - yellow shirt, smaller child
-    drawCarnivalHuman(0.57f, -0.265f, 0.72f, 245, 220, 20, 0);
+    drawCarnivalHuman(human3X, -0.265f + bob3, 0.72f, 245, 220, 20, 0);
 
     // ==============================
     // Green Bushes Behind the Fences (round overlapping foliage + 5-petal flowers)
@@ -1760,8 +1785,171 @@ void display() {
         glVertex2f(0.945f, -0.72f); glVertex2f(0.98f, -0.72f); glVertex2f(0.9625f, -0.685f);
     glEnd();
 
+    // ==============================
+    // Night Transition Overlay, Moon, Stars, & Warm Carnival Lights
+    // ==============================
+    if (nightFactor > 0.01f) {
+        // Ambient night darkening over the scene
+        glColor4f(0.02f, 0.04f, 0.14f, 0.48f * nightFactor);
+        glBegin(GL_QUADS);
+            glVertex2f(-1.0f, -1.0f);
+            glVertex2f( 1.0f, -1.0f);
+            glVertex2f( 1.0f,  1.0f);
+            glVertex2f(-1.0f,  1.0f);
+        glEnd();
+
+        // Twinkling stars in upper sky
+        for (int s = 0; s < 36; s++) {
+            GLfloat sx = -0.96f + ((s * 173 + 37) % 192) / 100.0f;
+            GLfloat sy =  0.34f + ((s * 97 + 13) % 62) / 100.0f;
+            if ((sx > 0.72f && sy > 0.68f)) continue;
+            GLfloat twinkle = 0.65f + 0.35f * sin(walkPhase * 0.4f + s * 1.1f);
+            glColor4ub(240, 246, 255, (GLubyte)(235.0f * nightFactor * twinkle * (1.0f - 0.7f * rainFactor)));
+            circleFill(sx, sy, (s % 3 == 0) ? 0.0055f : 0.0038f);
+        }
+
+        // Glowing moon rising smoothly
+        GLfloat moonVis = nightFactor * (1.0f - 0.45f * rainFactor);
+        GLfloat moonY = 0.55f + 0.25f * nightFactor;
+        glColor4ub(190, 215, 255, (GLubyte)(45.0f * moonVis));
+        circleFill(0.84f, moonY, 0.145f);
+        glColor4ub(215, 232, 255, (GLubyte)(95.0f * moonVis));
+        circleFill(0.84f, moonY, 0.112f);
+        glColor4ub(242, 246, 255, (GLubyte)(255.0f * moonVis));
+        circleFill(0.84f, moonY, 0.085f);
+        glColor4ub(210, 222, 240, (GLubyte)(140.0f * moonVis));
+        circleFill(0.855f, moonY + 0.018f, 0.016f);
+        circleFill(0.822f, moonY - 0.022f, 0.012f);
+
+        // Warm glowing house windows at night
+        GLubyte winA = (GLubyte)(220.0f * nightFactor);
+        glColor4ub(255, 218, 110, winA);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.318f, -0.078f); glVertex2f(-0.282f, -0.078f); glVertex2f(-0.282f, -0.042f); glVertex2f(-0.318f, -0.042f);
+            glVertex2f(-0.031f, -0.041f); glVertex2f(-0.013f, -0.041f); glVertex2f(-0.013f, -0.015f); glVertex2f(-0.031f, -0.015f);
+            glVertex2f( 0.053f, -0.041f); glVertex2f( 0.071f, -0.041f); glVertex2f( 0.071f, -0.015f); glVertex2f( 0.053f, -0.015f);
+        glEnd();
+
+        // Warm carnival string lights along Entry Gate, Stalls, and Ferris Wheel
+        const GLfloat bulbX[] = {
+            -0.36f, -0.26f, -0.16f, -0.06f, 0.04f, 0.14f,
+            -0.88f, -0.78f, -0.68f, -0.58f, -0.48f,
+             0.10f,  0.17f,  0.24f,  0.31f,  0.37f,
+             0.54f,  0.62f,  0.70f,  0.78f,  0.86f
+        };
+        const GLfloat bulbY[] = {
+             0.47f,  0.46f,  0.46f,  0.46f,  0.46f,  0.47f,
+            -0.065f, -0.065f, -0.065f, -0.065f, -0.065f,
+            -0.070f, -0.070f, -0.070f, -0.070f, -0.070f,
+            -0.115f, -0.115f, -0.115f, -0.115f, -0.115f
+        };
+        for (int b = 0; b < 21; b++) {
+            glColor4ub(255, 225, 110, (GLubyte)(95.0f * nightFactor));
+            circleFill(bulbX[b], bulbY[b], 0.016f);
+            glColor4ub(255, 245, 185, (GLubyte)(245.0f * nightFactor));
+            circleFill(bulbX[b], bulbY[b], 0.007f);
+        }
+        // Ferris wheel hub & cabin glow
+        glColor4ub(255, 220, 100, (GLubyte)(105.0f * nightFactor));
+        circleFill(0.54f, 0.44f, 0.030f);
+        for (int k = 0; k < 8; k++) {
+            GLfloat a = (GLfloat)(k * PI / 4.0);
+            GLfloat cx = 0.54f + 0.14f * cos(a);
+            GLfloat cy = 0.44f + 0.28f * sin(a);
+            glColor4ub(255, 225, 115, (GLubyte)(165.0f * nightFactor));
+            circleFill(cx, cy - 0.044f, 0.011f);
+        }
+    }
+
+    // ==============================
+    // Rain Effect (Press N to start/stop)
+    // ==============================
+    if (rainFactor > 0.01f) {
+        // Subtle cool rain mist
+        glColor4f(0.32f, 0.38f, 0.48f, 0.16f * rainFactor);
+        glBegin(GL_QUADS);
+            glVertex2f(-1.0f, -1.0f);
+            glVertex2f( 1.0f, -1.0f);
+            glVertex2f( 1.0f,  1.0f);
+            glVertex2f(-1.0f,  1.0f);
+        glEnd();
+
+        glLineWidth(1.3f);
+        glBegin(GL_LINES);
+        for (int i = 0; i < 160; i++) {
+            GLfloat rx = -1.0f + ((i * 73 + 19) % 200) / 100.0f;
+            GLfloat base = ((i * 137 + 41) % 200) / 100.0f;
+            GLfloat ry = 1.05f - fmod(base + rainOffset * (0.9f + (i % 3) * 0.15f), 2.1f);
+            rx -= (1.05f - ry) * 0.12f;
+            if (rx < -1.05f) rx += 2.1f;
+
+            glColor4f(0.76f, 0.88f, 1.00f, 0.58f * rainFactor);
+            glVertex2f(rx, ry);
+            glVertex2f(rx - 0.012f, ry - 0.065f);
+
+            // Small centered splash ripple on the ground
+            if (ry < -0.25f && (i % 4 == 0)) {
+                glColor4f(0.84f, 0.92f, 1.00f, 0.35f * rainFactor);
+                glVertex2f(rx - 0.020f, ry - 0.066f);
+                glVertex2f(rx - 0.004f, ry - 0.066f);
+            }
+        }
+        glEnd();
+        glLineWidth(1.0f);
+    }
+
    glutSwapBuffers();
 
+}
+
+void keyboard(unsigned char key, int x, int y) {
+    if (key == 'm' || key == 'M') {
+        isNight = !isNight;
+    } else if (key == 'n' || key == 'N') {
+        isRaining = !isRaining;
+    }
+}
+
+void timer(int value) {
+    // Move the three carnival visitors smoothly left and right
+    walkPhase += 0.14f;
+
+    human1X += 0.0018f * human1Dir;
+    if (human1X > -0.08f) { human1X = -0.08f; human1Dir = -1.0f; }
+    if (human1X < -0.42f) { human1X = -0.42f; human1Dir =  1.0f; }
+
+    human2X += 0.0015f * human2Dir;
+    if (human2X >  0.34f) { human2X =  0.34f; human2Dir = -1.0f; }
+    if (human2X <  0.00f) { human2X =  0.00f; human2Dir =  1.0f; }
+
+    human3X += 0.0021f * human3Dir;
+    if (human3X >  0.72f) { human3X =  0.72f; human3Dir = -1.0f; }
+    if (human3X <  0.40f) { human3X =  0.40f; human3Dir =  1.0f; }
+
+    // Smooth Day <-> Night transition
+    if (isNight && nightFactor < 1.0f) {
+        nightFactor += 0.025f;
+        if (nightFactor > 1.0f) nightFactor = 1.0f;
+    } else if (!isNight && nightFactor > 0.0f) {
+        nightFactor -= 0.025f;
+        if (nightFactor < 0.0f) nightFactor = 0.0f;
+    }
+
+    // Smooth Rain On/Off transition
+    if (isRaining && rainFactor < 1.0f) {
+        rainFactor += 0.04f;
+        if (rainFactor > 1.0f) rainFactor = 1.0f;
+    } else if (!isRaining && rainFactor > 0.0f) {
+        rainFactor -= 0.04f;
+        if (rainFactor < 0.0f) rainFactor = 0.0f;
+    }
+    if (rainFactor > 0.0f) {
+        rainOffset += 0.038f;
+        if (rainOffset > 2.1f) rainOffset -= 2.1f;
+    }
+
+    glutPostRedisplay();
+    glutTimerFunc(16, timer, 0);
 }
 
 
@@ -1797,6 +1985,10 @@ int main(int argc, char** argv) {
    glShadeModel(GL_SMOOTH);
 
    glutDisplayFunc(display);
+
+   glutKeyboardFunc(keyboard);
+
+   glutTimerFunc(16, timer, 0);
 
    glutMainLoop();
 
