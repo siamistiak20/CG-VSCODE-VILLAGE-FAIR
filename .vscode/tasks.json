@@ -1,0 +1,37 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+        {
+            "type": "cppbuild",
+            "label": "C/C++: g++.exe build active file",
+            "command": "C:/Program Files/CodeBlocks/MinGW/bin/g++.exe",
+            "args": [
+                "-g",
+                "-std=c++17",
+                "-I${workspaceFolder}/include",
+                "-IC:/freeglut/include",
+                "-L${workspaceFolder}/lib",
+                "-LC:/freeglut/lib",
+                "${workspaceFolder}/src/main.cpp",
+                "${workspaceFolder}/src/glad.c",
+                "-lfreeglut",
+                "-lopengl32",
+                "-lglu32",
+                "-lglfw3dll",
+                "-o",
+                "${workspaceFolder}/cutable.exe"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "detail": "compiler: C:/Program Files/CodeBlocks/MinGW/bin/g++.exe"
+        }
+    ]
+}
