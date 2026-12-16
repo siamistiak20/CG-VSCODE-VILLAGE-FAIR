@@ -1446,13 +1446,13 @@ void drawVisitor3D(const DrawContext& dc, Vec3 pos, float dirX, float scale,
         // 3D Umbrella held by adult visitors when raining
         if (s > 0 && holdUmbrella) {
             float umbOpen = clampf((gRain - 0.10f) / 0.90f, 0.0f, 1.0f);
-            Mat4 umb = base * Mat4::translate(0.22f, 1.22f, 0.20f);
+            Mat4 umb = base * Mat4::translate(0.28f, 1.48f, 0.28f);
             dc.bindMaterial(0, Vec3(0.22f, 0.18f, 0.15f), 1, 1, 0.4f, 24.0f);
-            dc.drawMesh(gCyl, umb * Mat4::translate(0.0f, 0.46f, 0.0f) * Mat4::scale(0.035f, 1.05f, 0.035f));
+            dc.drawMesh(gCyl, umb * Mat4::translate(0.0f, 0.25f, 0.0f) * Mat4::scale(0.03f, 0.92f, 0.03f));
             GLuint umbTex = (style == 1) ? gTex.stripeRed : gTex.stripePurple;
             Vec3 umbTint = (style == 1) ? Vec3(1.0f, 0.92f, 0.95f) : Vec3(0.65f, 0.85f, 1.0f);
             dc.bindMaterial(umbTex, umbTint, 2.0f, 1.0f, 0.35f, 24.0f);
-            dc.drawMesh(gCone, umb * Mat4::translate(0.0f, 0.98f, 0.0f) * Mat4::scale(1.22f * umbOpen, 0.38f, 1.22f * umbOpen));
+            dc.drawMesh(gCone, umb * Mat4::translate(0.0f, 0.72f, 0.0f) * Mat4::scale(1.15f * umbOpen, 0.38f, 1.15f * umbOpen));
         }
     }
 }
