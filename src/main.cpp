@@ -994,7 +994,7 @@ float gFlashStrength = 0.0f;
 // GL Objects
 GLuint gShadowProg = 0, gSceneProg = 0, gSkyProg = 0, gParticleProg = 0, gLineProg = 0, gHudProg = 0;
 GLuint gShadowFBO = 0, gShadowTex = 0;
-const int SHADOW_SIZE = 2048;
+const int SHADOW_SIZE = 4096;
 
 Mesh gBox, gPlane, gSphere, gCyl, gCone, gTorus, gPyramid;
 GLuint gSkyVAO = 0, gSkyVBO = 0;
@@ -1022,9 +1022,9 @@ void initEntities() {
         gWaterParticles[i].life = static_cast<float>(i % 60) * 0.03f;
         gWaterParticles[i].maxLife = 1.6f;
     }
-    gRainDrops.resize(650);
+    gRainDrops.resize(1500);
     for (auto& r : gRainDrops) {
-        r = Vec3(randf(-18.0f, 18.0f), randf(0.0f, 15.0f), randf(-16.0f, 14.0f));
+        r = Vec3(randf(-28.0f, 28.0f), randf(0.0f, 15.0f), randf(-16.0f, 30.0f));
     }
 }
 
@@ -1070,7 +1070,7 @@ void explodeFirework(const Vec3& origin, const Vec3& baseColor) {
 }
 
 void setCameraPreset(int preset) {
-    gCamPreset = preset % 4;
+    gCamPreset = preset % 8;
     if (gCamPreset == 0) { // Grand Overview
         gCamPos = Vec3(0.0f, 4.6f, 16.5f); gCamYaw = -90.0f; gCamPitch = -11.0f; gCamFov = 48.0f;
     } else if (gCamPreset == 1) { // Fountain & Entrance Gate Plaza
@@ -1079,6 +1079,11 @@ void setCameraPreset(int preset) {
         gCamPos = Vec3(2.8f, 3.6f, 6.8f); gCamYaw = -54.0f; gCamPitch = 5.0f; gCamFov = 50.0f;
     } else if (gCamPreset == 3) { // Elevated Aerial Panorama
         gCamPos = Vec3(-10.5f, 9.2f, 13.5f); gCamYaw = -55.0f; gCamPitch = -24.0f; gCamFov = 50.0f;
+    } else {
+        const Vec3 p[4] = {{0,6,7}, {-3,7,6}, {3,7,6}, {0,24,36}};
+        const float yw[4] = {90, 180, 0, -90}, pt[4] = {-14, -18, -18, -36};
+        int k = gCamPreset - 4;
+        gCamPos = p[k]; gCamYaw = yw[k]; gCamPitch = pt[k]; gCamFov = 55.0f;
     }
 }
 
@@ -1122,30 +1127,53 @@ struct DrawContext {
     }
 };
 
+Mesh buildGableMesh() {   // triangular prism: ridge along X
+    std::vector<Vertex> v; std::vector<unsigned int> idx;
+    auto tri = [&](Vec3 a, Vec3 b, Vec3 c) {
+        Vec3 n = normalize(cross(b - a, c - a));
+        unsigned int k = static_cast<unsigned int>(v.size());
+        v.push_back({a.x,a.y,a.z,n.x,n.y,n.z,0,0}); v.push_back({b.x,b.y,b.z,n.x,n.y,n.z,1,0});
+        v.push_back({c.x,c.y,c.z,n.x,n.y,n.z,0.5f,1});
+        idx.insert(idx.end(), {k, k + 1, k + 2});
+    };
+    Vec3 a(-0.5f,0,0.5f), b(0.5f,0,0.5f), c(0.5f,0,-0.5f), d(-0.5f,0,-0.5f), e(-0.5f,1,0), g(0.5f,1,0);
+    tri(a,b,g); tri(a,g,e); tri(c,d,e); tri(c,e,g); tri(b,c,g); tri(d,a,e);
+    return uploadMesh(v, idx);
+}
+
 void drawCottage3D(const DrawContext& dc, Vec3 pos, float yaw, Vec3 roofColor) {
+    static Mesh gable = buildGableMesh();
     Mat4 base = Mat4::translate(pos.x, pos.y, pos.z) * Mat4::rotateY(yaw);
-    float winGlow = gNight * 0.95f;
-
-    // Wall
-    dc.bindMaterial(gTex.brick, Vec3(1.0f, 1.0f, 1.0f), 2.0f, 1.5f, 0.1f, 8.0f);
-    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.1f, 0.0f) * Mat4::scale(2.8f, 2.2f, 2.2f));
-
-    // Pitched Roof
-    dc.bindMaterial(gTex.wood, roofColor, 3.0f, 2.0f, 0.2f, 16.0f);
-    dc.drawMesh(gPyramid, base * Mat4::translate(0.0f, 2.85f, 0.0f) * Mat4::rotateY(PI * 0.25f) * Mat4::scale(2.5f, 1.35f, 2.5f));
-
-    // Chimney
-    dc.bindMaterial(0, Vec3(0.62f, 0.32f, 0.24f), 1, 1, 0.1f, 8.0f);
-    dc.drawMesh(gBox, base * Mat4::translate(0.7f, 3.1f, -0.4f) * Mat4::scale(0.32f, 0.9f, 0.32f));
-
-    // Door
-    dc.bindMaterial(gTex.wood, Vec3(0.75f, 0.55f, 0.38f), 1.0f, 1.5f, 0.2f, 16.0f);
-    dc.drawMesh(gBox, base * Mat4::translate(-0.45f, 0.65f, 1.11f) * Mat4::scale(0.65f, 1.3f, 0.08f));
-
-    // Glowing Windows (front)
-    Vec3 winTint = lerp3(Vec3(0.72f, 0.88f, 0.98f), Vec3(1.0f, 0.85f, 0.42f), gNight);
-    dc.bindMaterial(0, winTint, 1, 1, 0.8f, 48.0f, Vec3(1.0f, 0.78f, 0.30f) * winGlow);
-    dc.drawMesh(gBox, base * Mat4::translate(0.58f, 1.25f, 1.11f) * Mat4::scale(0.62f, 0.62f, 0.08f));
+    auto put = [&](const Mesh& m, Vec3 p, Vec3 sz, Vec3 col, GLuint tex = 0, float tx = 1, float ty = 1, Vec3 em = Vec3()) {
+        dc.bindMaterial(tex, col, tx, ty, 0.15f, 16.0f, em);
+        dc.drawMesh(m, base * Mat4::translate(p.x, p.y, p.z) * Mat4::scale(sz.x, sz.y, sz.z));
+    };
+    put(gBox, {0,0.15f,0}, {3.0f,0.3f,2.4f}, {0.75f,0.72f,0.7f}, gTex.stone, 3, 0.5f);   // plinth
+    put(gBox, {0,1.3f,0}, {2.8f,2.0f,2.2f}, {1,1,1}, gTex.brick, 2, 1.5f);                // walls
+    put(gable, {0,2.3f,0}, {2.8f,1.1f,2.2f}, {1,1,1}, gTex.brick, 2, 1);                  // gable ends
+    for (int s = -1; s <= 1; s += 2) {   // two tiled roof slopes with overhang
+        dc.bindMaterial(gTex.wood, roofColor, 5, 2, 0.2f, 16.0f);
+        dc.drawMesh(gBox, base * Mat4::translate(0, 2.87f, s * 0.64f) * Mat4::rotateX(s * 0.785f) * Mat4::scale(3.2f, 0.12f, 1.8f));
+    }
+    put(gBox, {0,3.5f,0}, {3.25f,0.12f,0.18f}, roofColor * 0.6f);                         // ridge
+    put(gBox, {0.8f,3.4f,-0.45f}, {0.32f,0.9f,0.32f}, {0.62f,0.32f,0.24f});               // chimney
+    put(gBox, {0.8f,3.9f,-0.45f}, {0.42f,0.1f,0.42f}, {0.3f,0.3f,0.3f});
+    put(gBox, {-0.45f,0.98f,1.12f}, {0.78f,1.4f,0.06f}, {0.95f,0.93f,0.88f});             // door frame
+    put(gBox, {-0.45f,0.95f,1.15f}, {0.62f,1.3f,0.05f}, {0.55f,0.34f,0.2f}, gTex.wood);
+    put(gSphere, {-0.24f,0.95f,1.2f}, {0.08f,0.08f,0.08f}, {0.9f,0.75f,0.3f});            // knob
+    put(gBox, {-0.45f,0.12f,1.4f}, {0.9f,0.18f,0.4f}, {0.6f,0.58f,0.55f});                // step
+    put(gBox, {-0.45f,1.82f,1.33f}, {1.1f,0.08f,0.5f}, roofColor);                        // porch roof
+    Vec3 glass = lerp3(Vec3(0.45f,0.65f,0.85f), Vec3(1.0f,0.85f,0.42f), gNight), lit = Vec3(1.0f,0.75f,0.3f) * gNight;
+    const Vec3 win[4] = {{0.65f,1.4f,1.11f}, {1.41f,1.4f,0}, {-1.41f,1.4f,0}, {0.65f,1.4f,-1.11f}};
+    for (int i = 0; i < 4; ++i) {
+        bool side = (i == 1 || i == 2);
+        Vec3 p = win[i];
+        put(gBox, p, side ? Vec3(0.05f,0.82f,0.82f) : Vec3(0.82f,0.82f,0.05f), {0.95f,0.93f,0.88f});
+        put(gBox, p, side ? Vec3(0.08f,0.66f,0.66f) : Vec3(0.66f,0.66f,0.08f), glass, 0, 1, 1, lit);
+        put(gBox, p, side ? Vec3(0.11f,0.05f,0.66f) : Vec3(0.05f,0.66f,0.11f), {0.95f,0.93f,0.88f});
+        put(gBox, p, side ? Vec3(0.11f,0.66f,0.05f) : Vec3(0.66f,0.05f,0.11f), {0.95f,0.93f,0.88f});
+        put(gBox, {p.x,p.y - 0.46f,p.z}, side ? Vec3(0.18f,0.08f,0.95f) : Vec3(0.95f,0.08f,0.18f), {0.5f,0.3f,0.2f});
+    }
 }
 
 void drawTree3D(const DrawContext& dc, Vec3 pos, float scale) {
@@ -1383,78 +1411,345 @@ void drawFountain3D(const DrawContext& dc, Vec3 pos) {
 }
 
 void drawVisitor3D(const DrawContext& dc, Vec3 pos, float dirX, float scale,
-                   Vec3 shirtCol, int style, float phase) {
-    float yaw = (dirX >= 0.0f) ? PI * 0.5f : -PI * 0.5f;
-    float legSwing = std::sin(phase) * 0.42f;
-    float armSwing = -std::sin(phase) * 0.35f;
-    bool wearRaincoat = (style == 2 && gRain > 0.15f);
-    bool holdUmbrella = (style != 2 && gRain > 0.10f);
-
-    Mat4 base = Mat4::translate(pos.x, pos.y + 0.03f * std::fabs(std::sin(phase)), pos.z)
-              * Mat4::scale(scale, scale, scale)
-              * Mat4::rotateY(yaw);
-
-    // Legs / Sari skirt
-    if (style == 1) {
-        dc.bindMaterial(0, Vec3(0.56f, 0.11f, 0.74f), 1, 1, 0.25f, 16.0f);
-        dc.drawMesh(gCone, base * Mat4::translate(0.0f, 0.48f, 0.0f) * Mat4::scale(0.46f, 0.92f, 0.42f));
-        dc.bindMaterial(0, Vec3(0.96f, 0.78f, 0.18f), 1, 1, 0.5f, 32.0f);
-        dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.05f, 0.0f) * Mat4::scale(0.46f, 0.07f, 0.42f));
+                   Vec3 shirtCol, int style, float phase, float face = 100.0f) {
+    float yaw = (face < 50.0f) ? face : (dirX >= 0.0f ? PI * 0.5f : -PI * 0.5f);
+    bool kid = scale < 0.8f;
+    bool coat = (style == 2 && gRain > 0.15f);
+    bool umbrella = (style != 2 && gRain > 0.10f);
+    float walk = std::sin(phase);
+    Vec3 skin(0.80f,0.57f,0.41f), hair(0.09f,0.06f,0.05f), pants(0.17f,0.2f,0.3f), shoe(0.12f,0.09f,0.08f);
+    Vec3 top = coat ? Vec3(0.98f,0.76f,0.08f) : shirtCol;
+    Mat4 base = Mat4::translate(pos.x, pos.y + 0.025f * std::fabs(walk), pos.z)
+              * Mat4::scale(scale, scale, scale) * Mat4::rotateY(yaw);
+    auto put = [&](const Mesh& m, const Mat4& j, Vec3 p, Vec3 sz, Vec3 col) {
+        dc.bindMaterial(0, col, 1, 1, 0.12f, 12.0f);
+        dc.drawMesh(m, j * Mat4::translate(p.x, p.y, p.z) * Mat4::scale(sz.x, sz.y, sz.z));
+    };
+    for (int s = -1; s <= 1; s += 2) {   // legs with bending knees
+        float sw = s * walk * 0.45f;
+        Mat4 hip = base * Mat4::translate(s * 0.095f, 0.82f, 0) * Mat4::rotateX(sw);
+        Mat4 knee = hip * Mat4::translate(0, -0.38f, 0) * Mat4::rotateX(std::max(0.0f, -s * std::cos(phase)) * 0.6f);
+        put(gCyl, hip, {0,-0.19f,0}, {0.15f,0.4f,0.15f}, pants);
+        put(gSphere, knee, {0,0,0}, {0.13f,0.13f,0.13f}, pants);
+        put(gCyl, knee, {0,-0.19f,0}, {0.11f,0.38f,0.11f}, style == 1 ? skin : pants);
+        put(gSphere, knee, {0,-0.39f,0.05f}, {0.14f,0.11f,0.27f}, shoe);
+    }
+    if (style == 1) {   // long dress with border
+        put(gCone, base, {0,0.72f,0}, {0.52f,0.95f,0.42f}, shirtCol);
+        put(gTorus, base * Mat4::translate(0,0.3f,0) * Mat4::rotateX(PI * 0.5f), {0,0,0}, {0.21f,0.17f,1}, {0.96f,0.78f,0.18f});
     } else {
-        for (int s = -1; s <= 1; s += 2) {
-            float swing = (s < 0) ? legSwing : -legSwing;
-            Mat4 leg = base * Mat4::translate(s * 0.11f, 0.72f, 0.0f) * Mat4::rotateX(swing);
-            dc.bindMaterial(0, Vec3(0.16f, 0.24f, 0.46f), 1, 1, 0.2f, 12.0f);
-            dc.drawMesh(gBox, leg * Mat4::translate(0.0f, -0.32f, 0.0f) * Mat4::scale(0.16f, 0.62f, 0.16f));
-            Vec3 bootCol = wearRaincoat ? Vec3(0.94f, 0.68f, 0.08f) : Vec3(0.14f, 0.11f, 0.09f);
-            dc.bindMaterial(0, bootCol, 1, 1, 0.35f, 24.0f);
-            dc.drawMesh(gBox, leg * Mat4::translate(0.0f, -0.64f, 0.04f) * Mat4::scale(0.17f, 0.12f, 0.24f));
-        }
+        put(gSphere, base, {0,0.83f,0}, {0.32f,0.2f,0.22f}, pants);
     }
-
-    // Torso (or Kid's Yellow Raincoat)
-    if (wearRaincoat) {
-        dc.bindMaterial(0, Vec3(0.98f, 0.76f, 0.08f), 1, 1, 0.55f, 36.0f);
-        dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.94f, 0.0f) * Mat4::scale(0.46f, 0.66f, 0.34f));
-    } else {
-        dc.bindMaterial(0, shirtCol, 1, 1, 0.2f, 16.0f);
-        dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.04f, 0.0f) * Mat4::scale(0.40f, 0.58f, 0.24f));
-    }
-
-    // Head & Hair (plus Raincoat Hood for Kid)
-    dc.bindMaterial(0, Vec3(0.92f, 0.71f, 0.53f), 1, 1, 0.25f, 16.0f);
-    dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.50f, 0.0f) * Mat4::scale(0.32f, 0.34f, 0.32f));
-    dc.bindMaterial(0, Vec3(0.11f, 0.09f, 0.08f), 1, 1, 0.25f, 16.0f);
-    dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.57f, -0.02f) * Mat4::scale(0.33f, 0.24f, 0.33f));
-    if (style == 1) {
-        dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.54f, -0.18f) * Mat4::scale(0.15f, 0.15f, 0.15f));
-    }
-    if (wearRaincoat) {
-        dc.bindMaterial(0, Vec3(0.96f, 0.72f, 0.06f), 1, 1, 0.55f, 32.0f);
-        dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.52f, -0.04f) * Mat4::scale(0.39f, 0.38f, 0.38f));
-    }
-
-    // Arms (Right arm raised to hold 3D umbrella if raining)
+    put(gCyl, base, {0,1.07f,0}, {0.31f,0.46f,0.21f}, top);            // torso
+    put(gSphere, base, {0,1.29f,0}, {0.42f,0.18f,0.23f}, top);          // shoulders
+    put(gCyl, base, {0,1.39f,0}, {0.09f,0.1f,0.09f}, skin);             // neck
+    Mat4 head = base * Mat4::translate(0, 1.56f, 0) * (kid ? Mat4::scale(1.18f,1.18f,1.18f) : Mat4::identity());
+    put(gSphere, head, {0,0,0}, {0.25f,0.3f,0.26f}, skin);
+    put(gSphere, head, {0,0.06f,-0.025f}, {0.28f,0.23f,0.28f}, hair);
     for (int s = -1; s <= 1; s += 2) {
-        float swing = (s > 0 && holdUmbrella) ? -0.85f : (s < 0 ? armSwing : -armSwing);
-        Mat4 arm = base * Mat4::translate(s * 0.26f, 1.26f, 0.0f) * Mat4::rotateX(swing);
-        dc.bindMaterial(0, wearRaincoat ? Vec3(0.98f, 0.76f, 0.08f) : shirtCol, 1, 1, 0.25f, 16.0f);
-        dc.drawMesh(gBox, arm * Mat4::translate(0.0f, -0.16f, 0.0f) * Mat4::scale(0.12f, 0.32f, 0.12f));
-        dc.bindMaterial(0, Vec3(0.92f, 0.71f, 0.53f), 1, 1, 0.2f, 16.0f);
-        dc.drawMesh(gSphere, arm * Mat4::translate(0.0f, -0.35f, 0.0f) * Mat4::scale(0.11f, 0.11f, 0.11f));
+        put(gSphere, head, {s * 0.048f,0.0f,0.122f}, {0.035f,0.025f,0.02f}, hair);   // eyes
+        put(gSphere, head, {s * 0.127f,-0.01f,0}, {0.035f,0.07f,0.05f}, skin);       // ears
+    }
+    put(gSphere, head, {0,-0.04f,0.13f}, {0.035f,0.05f,0.045f}, skin);               // nose
+    put(gBox, head, {0,-0.088f,0.112f}, {0.07f,0.014f,0.015f}, {0.6f,0.25f,0.22f});  // mouth
+    if (style == 1) put(gSphere, head, {0,0.0f,-0.14f}, {0.17f,0.2f,0.15f}, hair);   // bun
+    if (coat) put(gSphere, head, {0,0.05f,-0.05f}, {0.34f,0.34f,0.32f}, top);        // hood
+    for (int s = -1; s <= 1; s += 2) {   // arms with elbows
+        bool hold = (s > 0 && umbrella);
+        Mat4 sh = base * Mat4::translate(s * 0.215f, 1.29f, 0) * Mat4::rotateX(hold ? -0.5f : -s * walk * 0.4f);
+        Mat4 el = sh * Mat4::translate(0, -0.27f, 0) * Mat4::rotateX(hold ? -1.2f : -0.2f);
+        put(gCyl, sh, {0,-0.13f,0}, {0.095f,0.28f,0.095f}, top);
+        put(gSphere, el, {0,0,0}, {0.085f,0.085f,0.085f}, top);
+        put(gCyl, el, {0,-0.12f,0}, {0.07f,0.25f,0.07f}, coat ? top : skin);
+        put(gSphere, el, {0,-0.27f,0}, {0.075f,0.1f,0.075f}, skin);
+    }
+    if (umbrella) {
+        float open = clampf((gRain - 0.1f) / 0.9f, 0.0f, 1.0f);
+        put(gCyl, base, {0.22f,1.6f,0.25f}, {0.025f,0.9f,0.025f}, shoe);
+        dc.bindMaterial(style == 1 ? gTex.stripeRed : gTex.stripePurple, {1,1,1}, 2, 1);
+        dc.drawMesh(gCone, base * Mat4::translate(0.22f,2.1f,0.25f) * Mat4::scale(1.15f * open, 0.35f, 1.15f * open));
+    }
+}
 
-        // 3D Umbrella held by adult visitors when raining
-        if (s > 0 && holdUmbrella) {
-            float umbOpen = clampf((gRain - 0.10f) / 0.90f, 0.0f, 1.0f);
-            Mat4 umb = base * Mat4::translate(0.28f, 1.48f, 0.28f);
-            dc.bindMaterial(0, Vec3(0.22f, 0.18f, 0.15f), 1, 1, 0.4f, 24.0f);
-            dc.drawMesh(gCyl, umb * Mat4::translate(0.0f, 0.25f, 0.0f) * Mat4::scale(0.03f, 0.92f, 0.03f));
-            GLuint umbTex = (style == 1) ? gTex.stripeRed : gTex.stripePurple;
-            Vec3 umbTint = (style == 1) ? Vec3(1.0f, 0.92f, 0.95f) : Vec3(0.65f, 0.85f, 1.0f);
-            dc.bindMaterial(umbTex, umbTint, 2.0f, 1.0f, 0.35f, 24.0f);
-            dc.drawMesh(gCone, umb * Mat4::translate(0.0f, 0.72f, 0.0f) * Mat4::scale(1.15f * umbOpen, 0.38f, 1.15f * umbOpen));
+// ---------------- EXTRA FAIRGROUND (all four sides) ----------------
+float gRideAngle = 0.0f;
+bool gRidesOn = true, gFireShow = false;
+static const Vec3 kFun[6] = {{0.92f,0.22f,0.24f},{0.98f,0.80f,0.16f},{0.18f,0.70f,0.42f},
+                             {0.20f,0.52f,0.95f},{0.86f,0.30f,0.82f},{0.98f,0.52f,0.14f}};
+
+void part(const DrawContext& dc, const Mesh& m, const Mat4& base, Vec3 p, Vec3 sz, Vec3 col, float glow = 0.0f) {
+    dc.bindMaterial(0, col, 1, 1, 0.3f, 24.0f, col * glow);
+    dc.drawMesh(m, base * Mat4::translate(p.x, p.y, p.z) * Mat4::scale(sz.x, sz.y, sz.z));
+}
+
+void drawCarousel(const DrawContext& dc, Vec3 pos) {
+    Mat4 b = Mat4::translate(pos.x, 0, pos.z);
+    part(dc, gCyl, b, {0,0.2f,0}, {7,0.4f,7}, {0.75f,0.2f,0.25f});
+    part(dc, gCyl, b, {0,2,0}, {0.5f,3.6f,0.5f}, {0.95f,0.8f,0.3f});
+    dc.bindMaterial(gTex.stripeRed, {1,1,1}, 6, 1);
+    dc.drawMesh(gCone, b * Mat4::translate(0,4.5f,0) * Mat4::scale(7.6f,1.7f,7.6f));
+    part(dc, gSphere, b, {0,5.5f,0}, {0.5f,0.5f,0.5f}, kFun[1], gNight);
+    for (int i = 0; i < 12; ++i) {
+        float a = gRideAngle + i * PI / 6.0f;
+        float up = 1.1f + 0.3f * std::sin(gRideAngle * 4.0f + i * PI * 0.5f);
+        Mat4 h = b * Mat4::translate(2.7f * std::cos(a), up, 2.7f * std::sin(a)) * Mat4::rotateY(-a);
+        part(dc, gCyl, h, {0,1.2f,0}, {0.07f,2.8f,0.07f}, {0.9f,0.75f,0.3f});
+        part(dc, gBox, h, {0,0,0}, {0.3f,0.4f,0.9f}, kFun[i % 6]);          // horse body
+        part(dc, gBox, h, {0,0.35f,0.5f}, {0.22f,0.5f,0.25f}, kFun[i % 6]); // neck + head
+        if (i % 2 == 0) part(dc, gSphere, h, {0,0.55f,-0.05f}, {0.35f,0.45f,0.35f}, kFun[(i + 3) % 6]); // rider
+        part(dc, gSphere, b, {3.6f * std::cos(i * PI / 6), 3.7f, 3.6f * std::sin(i * PI / 6)}, {0.18f,0.18f,0.18f}, kFun[i % 6], gNight);
+    }
+}
+
+void drawSwingRide(const DrawContext& dc, Vec3 pos) {
+    Mat4 b = Mat4::translate(pos.x, 0, pos.z);
+    part(dc, gCyl, b, {0,0.2f,0}, {3,0.4f,3}, {0.5f,0.5f,0.55f});
+    part(dc, gCyl, b, {0,3.2f,0}, {0.6f,6.0f,0.6f}, {0.2f,0.5f,0.9f});
+    part(dc, gCyl, b, {0,6.2f,0}, {5,0.4f,5}, kFun[4]);
+    part(dc, gCone, b, {0,7.0f,0}, {5,1.2f,5}, kFun[1]);
+    float tilt = gRidesOn ? std::min(0.7f, 0.22f * std::abs(gWheelSpeed)) : 0.0f;
+    for (int i = 0; i < 10; ++i) {
+        Mat4 c = b * Mat4::translate(0,6.1f,0) * Mat4::rotateY(gRideAngle * 1.6f + i * PI / 5)
+                   * Mat4::translate(2.3f,0,0) * Mat4::rotateZ(tilt);
+        part(dc, gCyl, c, {0,-1.6f,0}, {0.04f,3.2f,0.04f}, {0.8f,0.8f,0.85f});
+        part(dc, gBox, c, {0,-3.2f,0}, {0.45f,0.12f,0.45f}, kFun[i % 6]);
+        part(dc, gBox, c, {0,-2.9f,0}, {0.25f,0.5f,0.25f}, kFun[(i + 2) % 6]);
+        part(dc, gSphere, c, {0,-2.5f,0}, {0.28f,0.3f,0.28f}, {0.92f,0.71f,0.53f});
+    }
+}
+
+void drawBumperCars(const DrawContext& dc, Vec3 pos) {
+    Mat4 b = Mat4::translate(pos.x, 0, pos.z);
+    part(dc, gBox, b, {0,0.08f,0}, {8,0.12f,7}, {0.22f,0.22f,0.27f});
+    for (int s = -1; s <= 1; s += 2) {
+        part(dc, gBox, b, {s * 4.0f,0.35f,0}, {0.2f,0.5f,7}, kFun[0]);
+        part(dc, gBox, b, {0,0.35f,s * 3.5f}, {8,0.5f,0.2f}, kFun[1]);
+    }
+    for (int i = 0; i < 6; ++i) {  // separate lanes so cars never overlap
+        float t = gRideAngle * (1.1f + 0.13f * i) + i * 1.7f;
+        float x = 3.0f * std::sin(t), z = -2.6f + i * 1.04f;
+        Mat4 c = b * Mat4::translate(x, 0.4f, z) * Mat4::rotateY(std::cos(t) >= 0 ? PI * 0.5f : -PI * 0.5f);
+        part(dc, gBox, c, {0,0,0}, {0.7f,0.4f,1.0f}, kFun[i]);
+        part(dc, gSphere, c, {0,0.55f,-0.1f}, {0.35f,0.4f,0.35f}, {0.92f,0.71f,0.53f});
+        part(dc, gCyl, c, {0,0.8f,-0.45f}, {0.05f,1.4f,0.05f}, {0.7f,0.7f,0.7f});
+    }
+}
+
+void drawTent(const DrawContext& dc, Vec3 pos, float s, GLuint tex) {
+    Mat4 b = Mat4::translate(pos.x, 0, pos.z) * Mat4::scale(s, s, s);
+    dc.bindMaterial(tex, {1,1,1}, 6, 1);
+    dc.drawMesh(gCyl, b * Mat4::translate(0,1.2f,0) * Mat4::scale(5,2.4f,5));
+    dc.drawMesh(gCone, b * Mat4::translate(0,3.6f,0) * Mat4::scale(5.8f,2.4f,5.8f));
+    part(dc, gBox, b, {0,0.8f,2.5f}, {1.2f,1.6f,0.1f}, {0.15f,0.08f,0.1f});
+    part(dc, gCyl, b, {0,5.2f,0}, {0.08f,0.9f,0.08f}, {0.8f,0.8f,0.8f});
+    part(dc, gBox, b, {0.4f,5.45f,0}, {0.8f,0.4f,0.04f}, kFun[0]);
+}
+
+void drawStage(const DrawContext& dc, Vec3 pos) {
+    Mat4 b = Mat4::translate(pos.x, 0, pos.z);
+    part(dc, gBox, b, {0,0.4f,0}, {9,0.8f,4}, {0.5f,0.3f,0.18f});
+    part(dc, gBox, b, {0,2.8f,1.9f}, {9,4,0.2f}, {0.55f,0.08f,0.16f});
+    for (int s = -1; s <= 1; s += 2) part(dc, gCyl, b, {s * 4.3f,2.8f,-1.7f}, {0.25f,4,0.25f}, {0.9f,0.75f,0.3f});
+    part(dc, gBox, b, {0,4.9f,-1.7f}, {9,0.3f,0.3f}, {0.9f,0.75f,0.3f});
+    for (int i = 0; i < 9; ++i)
+        part(dc, gSphere, b, {-4.0f + i,4.65f,-1.7f}, {0.22f,0.22f,0.22f}, kFun[i % 6], 0.3f + gNight * (0.6f + 0.4f * std::sin(gTime * 6 + i)));
+    for (int i = -1; i <= 1; ++i)  // dancers
+        drawVisitor3D(dc, Vec3(pos.x + i * 2.2f, 0.82f, pos.z), 1, 1.0f, kFun[i + 2], 1,
+                      gTime * 6 + i, PI + 0.6f * std::sin(gTime * 2 + i));
+}
+
+void drawBalloonSeller(const DrawContext& dc, Vec3 pos) {
+    drawVisitor3D(dc, pos, 1, 1.0f, kFun[5], 0, 0.0f, 0.0f);
+    Mat4 b = Mat4::translate(pos.x, 0, pos.z);
+    for (int i = 0; i < 7; ++i) {
+        float x = 0.35f * std::cos(i * 0.9f) + 0.08f * std::sin(gTime * 2 + i), z = 0.35f * std::sin(i * 0.9f);
+        part(dc, gCyl, b, {x * 0.5f,1.8f,z * 0.5f}, {0.015f,1.4f,0.015f}, {0.9f,0.9f,0.9f});
+        part(dc, gSphere, b, {x,2.6f + 0.12f * (i % 3),z}, {0.42f,0.52f,0.42f}, kFun[i % 6], 0.25f * gNight);
+    }
+}
+
+void drawCrowd(const DrawContext& dc) {
+    // x1, z1, x2, z2 walking paths on every side
+    static const float P[10][4] = {
+        {-10,-1,-10,14}, {-21,6,-11,6}, {-21,-4,-11,-4}, {10.5f,-1,10.5f,14}, {11,5.5f,22,5.5f},
+        {-12,13,12,13}, {-10,19.5f,10,19.5f}, {-22,17,-11,21}, {11,21,22,17}, {-20,-12.5f,20,-12.5f}};
+    for (int i = 0; i < 40; ++i) {
+        const float* p = P[i % 10];
+        float dx = p[2] - p[0], dz = p[3] - p[1], len = std::sqrt(dx * dx + dz * dz);
+        float u = std::fmod(gTime * (0.7f + 0.08f * (i % 5)) / len + i * 0.277f, 2.0f);
+        float t = u < 1 ? u : 2 - u, dir = u < 1 ? 1.0f : -1.0f;
+        bool kid = (i % 3 == 0);
+        float side = 0.3f * ((i / 10) - 1.5f);
+        drawVisitor3D(dc, Vec3(p[0] + dx * t - dz / len * side, 0.02f, p[1] + dz * t + dx / len * side), 1,
+                      kid ? 0.68f : 0.98f, kFun[(i * 5) % 6], kid ? 2 : i % 2,
+                      gTime * (kid ? 7.0f : 5.0f) + i, std::atan2(dx * dir, dz * dir));
+    }
+}
+
+void drawTrain(const DrawContext& dc) {   // loops around the whole fair
+    const Vec3 c[5] = {{-24,0,26.8f}, {24,0,26.8f}, {24,0,-9.5f}, {-24,0,-9.5f}, {-24,0,26.8f}};
+    const float len[4] = {48.0f, 36.3f, 48.0f, 36.3f}, total = 168.6f;
+    Mat4 id = Mat4::identity();
+    for (int k = 0; k < 4; ++k) {   // rails and sleepers
+        Vec3 d = normalize(c[k + 1] - c[k]), side(d.z, 0, -d.x), mid = (c[k] + c[k + 1]) * 0.5f;
+        bool alongX = std::fabs(d.x) > 0.5f;
+        for (int r = -1; r <= 1; r += 2) {
+            Vec3 p = mid + side * (0.32f * r);
+            part(dc, gBox, id, {p.x,0.1f,p.z}, {alongX ? len[k] : 0.08f, 0.08f, alongX ? 0.08f : len[k]}, {0.55f,0.57f,0.62f});
+        }
+        for (float u = 0.6f; u < len[k]; u += 1.3f) {
+            Vec3 p = c[k] + d * u;
+            part(dc, gBox, id, {p.x,0.05f,p.z}, {alongX ? 0.2f : 1.0f, 0.06f, alongX ? 1.0f : 0.2f}, {0.35f,0.22f,0.13f});
         }
     }
+    for (int i = 0; i < 6; ++i) {   // engine + 5 wagons
+        float u = std::fmod(gRideAngle * 5.0f - i * 1.7f, total);
+        if (u < 0) u += total;
+        int k = 0;
+        while (k < 3 && u > len[k]) u -= len[k++];
+        Vec3 d = normalize(c[k + 1] - c[k]), p = c[k] + d * u;
+        Mat4 b = Mat4::translate(p.x, 0.15f, p.z) * Mat4::rotateY(std::atan2(d.x, d.z));
+        for (int w = 0; w < 4; ++w)
+            part(dc, gSphere, b, {(w % 2 ? 0.4f : -0.4f), 0.2f, (w / 2 ? 0.45f : -0.45f)}, {0.16f,0.4f,0.4f}, {0.1f,0.1f,0.12f});
+        part(dc, gBox, b, {0,0.45f,0}, {0.85f,0.4f,1.4f}, kFun[i]);
+        if (i == 0) {
+            part(dc, gBox, b, {0,0.95f,-0.35f}, {0.8f,0.7f,0.6f}, kFun[3]);
+            part(dc, gCyl, b, {0,0.95f,0.35f}, {0.25f,0.6f,0.25f}, {0.12f,0.12f,0.14f});
+            part(dc, gSphere, b, {0,0.65f,0.72f}, {0.22f,0.22f,0.22f}, {1.0f,0.9f,0.5f}, gNight);
+            for (int m = 0; m < 3; ++m) {   // smoke
+                float t = std::fmod(gTime * 0.8f + m / 3.0f, 1.0f);
+                part(dc, gSphere, b, {0,1.3f + t * 1.2f,0.35f - t * 0.6f}, {0.2f + t * 0.4f,0.2f + t * 0.3f,0.2f + t * 0.4f}, {0.85f,0.85f,0.88f});
+            }
+        } else {                            // two riding kids
+            for (int r = -1; r <= 1; r += 2) {
+                part(dc, gBox, b, {0,0.82f,r * 0.35f}, {0.3f,0.35f,0.22f}, kFun[(i + r + 2) % 6]);
+                part(dc, gSphere, b, {0,1.15f,r * 0.35f}, {0.3f,0.32f,0.3f}, {0.92f,0.71f,0.53f});
+            }
+        }
+    }
+}
+
+void drawPuppetShow(const DrawContext& dc, Vec3 pos) {   // faces -z
+    Mat4 b = Mat4::translate(pos.x, 0, pos.z);
+    part(dc, gBox, b, {0,0.7f,0}, {3.6f,1.4f,1.0f}, {0.55f,0.1f,0.18f});
+    part(dc, gBox, b, {0,2.4f,0.45f}, {3.6f,2.0f,0.1f}, {0.12f,0.1f,0.3f});
+    for (int s = -1; s <= 1; s += 2) part(dc, gBox, b, {s * 1.6f,2.4f,-0.3f}, {0.45f,2.0f,0.3f}, kFun[0]);
+    part(dc, gPyramid, b, {0,4.0f,0}, {4.4f,1.2f,2.0f}, kFun[1]);
+    for (int s = -1; s <= 1; s += 2) {   // two puppets on strings
+        float t = gTime * 3.0f + s;
+        Mat4 p = b * Mat4::translate(s * 0.65f + 0.2f * std::sin(t * 0.7f), 1.85f + 0.18f * std::fabs(std::sin(t)), -0.35f);
+        Vec3 col = kFun[s + 3];
+        part(dc, gCone, p, {0,0,0}, {0.55f,0.7f,0.4f}, col, 0.3f * gNight);
+        part(dc, gSphere, p, {0,0.55f,0}, {0.4f,0.4f,0.4f}, {0.95f,0.75f,0.55f}, 0.3f * gNight);
+        part(dc, gCone, p, {0,0.88f,0}, {0.35f,0.4f,0.35f}, kFun[s + 2]);
+        for (int a = -1; a <= 1; a += 2) {
+            Mat4 arm = p * Mat4::translate(a * 0.22f,0.2f,0) * Mat4::rotateZ(a * (0.9f + 0.6f * std::sin(t * 2 + a)));
+            part(dc, gBox, arm, {a * 0.18f,0,0}, {0.36f,0.09f,0.09f}, col);
+        }
+        part(dc, gCyl, p, {0,1.3f,0}, {0.012f,0.8f,0.012f}, {0.9f,0.9f,0.9f});
+    }
+    for (int i = 0; i < 8; ++i)   // kids watching
+        drawVisitor3D(dc, Vec3(pos.x - 1.8f + (i % 4) * 1.2f, 0.02f, pos.z - 2.2f - (i / 4) * 1.0f), 1,
+                      0.62f, kFun[i % 6], 2, 0.0f, 0.0f);
+}
+
+void drawCar(const DrawContext& dc, Vec3 pos, float yaw, Vec3 paint, float roll) {   // front = +z
+    Mat4 b = Mat4::translate(pos.x, pos.y, pos.z) * Mat4::rotateY(yaw);
+    auto put = [&](const Mesh& m, Vec3 p, Vec3 sz, Vec3 col, float spec, float glow) {
+        dc.bindMaterial(0, col, 1, 1, spec, 64.0f, col * glow);
+        dc.drawMesh(m, b * Mat4::translate(p.x, p.y, p.z) * Mat4::scale(sz.x, sz.y, sz.z));
+    };
+    Vec3 glass(0.18f,0.28f,0.38f), black(0.05f,0.05f,0.06f);
+    put(gBox, {0,0.55f,0}, {1.4f,0.42f,2.7f}, paint, 0.9f, 0);
+    put(gSphere, {0,0.6f,1.2f}, {1.38f,0.38f,0.75f}, paint, 0.9f, 0);        // rounded nose
+    put(gSphere, {0,0.6f,-1.2f}, {1.38f,0.38f,0.6f}, paint, 0.9f, 0);        // rounded tail
+    put(gBox, {0,0.97f,-0.25f}, {1.24f,0.46f,1.25f}, glass, 1.0f, 0);        // windows
+    put(gBox, {0,1.23f,-0.3f}, {1.28f,0.09f,1.1f}, paint, 0.9f, 0);          // roof
+    for (int s = -1; s <= 1; s += 2) {
+        dc.bindMaterial(0, glass, 1, 1, 1.0f, 64.0f);                          // slanted screens
+        dc.drawMesh(gBox, b * Mat4::translate(0, 0.96f, -0.25f + s * 0.81f) * Mat4::rotateX(-s * 0.7f) * Mat4::scale(1.2f, 0.62f, 0.05f));
+        put(gBox, {s * 0.63f,0.98f,-0.25f}, {0.03f,0.46f,0.08f}, paint, 0.9f, 0);        // pillar
+        put(gBox, {s * 0.78f,0.85f,0.45f}, {0.18f,0.1f,0.08f}, paint, 0.9f, 0);          // mirror
+        put(gSphere, {s * 0.45f,0.62f,1.53f}, {0.28f,0.16f,0.1f}, {1.0f,0.96f,0.75f}, 1.0f, 0.2f + gNight);
+        put(gSphere, {s * 0.48f,0.62f,-1.48f}, {0.24f,0.14f,0.08f}, {0.95f,0.08f,0.05f}, 0.8f, 0.2f + 0.7f * gNight);
+        for (int e = -1; e <= 1; e += 2) {   // tyres and alloy wheels
+            Mat4 w = b * Mat4::translate(s * 0.7f, 0.33f, e * 0.88f) * Mat4::rotateX(roll);
+            dc.bindMaterial(0, black, 1, 1, 0.1f, 8.0f);
+            dc.drawMesh(gCyl, w * Mat4::rotateZ(PI * 0.5f) * Mat4::scale(0.64f, 0.24f, 0.64f));
+            dc.bindMaterial(0, {0.75f,0.77f,0.8f}, 1, 1, 0.9f, 64.0f);
+            dc.drawMesh(gCyl, w * Mat4::rotateZ(PI * 0.5f) * Mat4::scale(0.36f, 0.26f, 0.36f));
+            dc.drawMesh(gBox, w * Mat4::translate(s * 0.13f, 0, 0) * Mat4::scale(0.02f, 0.5f, 0.07f));
+        }
+    }
+    put(gBox, {0,0.5f,1.56f}, {0.5f,0.14f,0.04f}, black, 0.2f, 0);            // grille
+    put(gBox, {0,0.5f,-1.51f}, {0.42f,0.12f,0.03f}, {0.95f,0.95f,0.9f}, 0.2f, 0); // number plate
+}
+
+void drawTownAndRoad(const DrawContext& dc) {
+    Mat4 id = Mat4::identity();
+    part(dc, gBox, id, {0,0.03f,32.2f}, {70,0.05f,3.6f}, {0.16f,0.16f,0.18f});
+    for (int i = -17; i <= 17; ++i) part(dc, gBox, id, {i * 2.0f,0.065f,32.2f}, {1.0f,0.01f,0.1f}, {0.95f,0.9f,0.5f});
+    for (int i = 0; i < 6; ++i) {   // driving cars, two lanes
+        float dir = i < 3 ? 1.0f : -1.0f;
+        float x = dir * (std::fmod(gTime * 5.0f + (i % 3) * 22.0f, 66.0f) - 33.0f);
+        drawCar(dc, Vec3(x, 0, 32.2f - dir * 0.85f), dir * PI * 0.5f, kFun[i], gTime * 15.0f);
+    }
+    const Vec3 roofs[3] = {{0.84f,0.38f,0.26f}, {0.45f,0.5f,0.62f}, {0.68f,0.44f,0.26f}};
+    for (int s = -1; s <= 1; s += 2) {
+        part(dc, gBox, id, {s * 29.6f,0.025f,6}, {2.4f,0.04f,34}, {0.3f,0.3f,0.32f});   // parking strip
+        for (int i = 0; i < 6; ++i) {
+            drawCar(dc, Vec3(s * 29.6f, 0, -7.0f + i * 5.4f), i % 2 ? 0.0f : PI, kFun[(i + s + 3) % 6], 0);
+            drawCottage3D(dc, Vec3(s * 33.2f, 0, -8.0f + i * 5.8f), -s * PI * 0.5f, roofs[i % 3]);
+        }
+    }
+}
+
+void drawExtraFair(const DrawContext& dc) {
+    drawCarousel(dc, Vec3(-16, 0, 1));                 // left
+    drawTent(dc, Vec3(-17, 0, 12), 1.2f, gTex.stripePurple);
+    drawSwingRide(dc, Vec3(16, 0, 0));                 // right
+    drawBumperCars(dc, Vec3(17, 0, 11));
+    drawStage(dc, Vec3(0, 0, 24));                     // front
+    drawTent(dc, Vec3(-19, 0, -12.5f), 0.9f, gTex.stripeTeal); // back
+    drawTent(dc, Vec3(19, 0, -12.5f), 0.9f, gTex.stripeRed);
+    const Vec3 st[4] = {{-7,0,17}, {7,0,17}, {-22,0,6}, {22,0,4}};
+    const float yaw[4] = {PI, PI, PI * 0.5f, -PI * 0.5f};
+    for (int i = 0; i < 4; ++i)
+        drawStall3D(dc, st[i], yaw[i], i % 2 ? gTex.stripeTeal : gTex.stripeRed, kFun[i], i % 3, kFun, i * 1.3f);
+    drawBalloonSeller(dc, Vec3(-3, 0, 15));
+    drawBalloonSeller(dc, Vec3(11.5f, 0, 16));
+    for (int s = -1; s <= 1; s += 2) {   // seesaws with kids, benches
+        Mat4 b = Mat4::translate(s * 14.0f, 0, 20.0f);
+        float a = 0.25f * std::sin(gTime * 2.0f + s);
+        part(dc, gPyramid, b, {0,0.35f,0}, {0.6f,0.7f,0.6f}, kFun[3]);
+        Mat4 pl = b * Mat4::translate(0,0.75f,0) * Mat4::rotateZ(a);
+        part(dc, gBox, pl, {0,0,0}, {3.6f,0.12f,0.4f}, kFun[1]);
+        for (int k = -1; k <= 1; k += 2) {
+            part(dc, gBox, pl, {k * 1.6f,0.35f,0}, {0.3f,0.5f,0.25f}, kFun[k + 2]);
+            part(dc, gSphere, pl, {k * 1.6f,0.75f,0}, {0.3f,0.32f,0.3f}, {0.92f,0.71f,0.53f});
+        }
+        Mat4 bench = Mat4::translate(s * 4.5f, 0, 15.0f);
+        part(dc, gBox, bench, {0,0.45f,0}, {2,0.12f,0.6f}, {0.55f,0.35f,0.2f});
+        part(dc, gBox, bench, {0,0.85f,0.3f}, {2,0.6f,0.1f}, {0.55f,0.35f,0.2f});
+        part(dc, gBox, bench, {0,0.2f,0}, {1.7f,0.4f,0.4f}, {0.2f,0.2f,0.22f});
+    }
+    for (int i = 0; i <= 20; ++i) {      // boundary trees + bunting
+        float z = -14.0f + i * 2.1f, x = -26.0f + i * 2.6f;
+        if (i % 3 == 0) {
+            drawTree3D(dc, Vec3(-27, 0, z), 1.2f); drawTree3D(dc, Vec3(27, 0, z), 1.2f);
+            drawTree3D(dc, Vec3(x, 0, 30), 1.1f);
+        }
+        Mat4 id = Mat4::identity();
+        const Vec3 q[3] = {{-25,0,z}, {25,0,z}, {x,0,28}};
+        for (int k = 0; k < 3; ++k) {
+            part(dc, gCyl, id, {q[k].x,1.5f,q[k].z}, {0.1f,3,0.1f}, {0.4f,0.26f,0.16f});
+            part(dc, gPyramid, id, {q[k].x,3.2f,q[k].z}, {0.5f,0.5f,0.5f}, kFun[(i + k) % 6], 0.6f * gNight);
+        }
+    }
+    drawTrain(dc);
+    drawPuppetShow(dc, Vec3(-19, 0, 23.5f));
+    drawTownAndRoad(dc);
+    drawCrowd(dc);
 }
 
 void drawSceneGeometry(const DrawContext& dc) {
@@ -1561,6 +1856,8 @@ void drawSceneGeometry(const DrawContext& dc) {
         dc.drawMesh(gBox, bm * Mat4::translate(0.0f, 0.03f, -0.18f) * Mat4::rotateX(-flap) * Mat4::scale(0.12f, 0.03f, 0.36f));
     }
 
+    drawExtraFair(dc);
+
     // 13. Three Walking 3D Carnival Visitors (carrying umbrellas / raincoat in rain!)
     drawVisitor3D(dc, Vec3(gHumanX[0], 0.02f, 6.9f), gHumanDir[0], 1.00f, Vec3(0.12f, 0.32f, 0.88f), 0, gWalkPhase);
     drawVisitor3D(dc, Vec3(gHumanX[1], 0.02f, 7.6f), gHumanDir[1], 0.98f, Vec3(0.62f, 0.14f, 0.78f), 1, gWalkPhase + 1.2f);
@@ -1624,9 +1921,9 @@ void display() {
     Vec3 sunDir = normalize(Vec3(-0.45f, -0.82f, -0.35f));
     Vec3 moonDir = normalize(Vec3(0.40f, -0.78f, -0.45f));
     Vec3 dirLightDir = normalize(lerp3(sunDir, moonDir, gNight));
-    Vec3 lightPos = dirLightDir * -24.0f;
+    Vec3 lightPos = dirLightDir * -45.0f;
     Mat4 lightView = Mat4::lookAt(lightPos, Vec3(0.0f, 0.5f, 0.0f), Vec3(0.0f, 1.0f, 0.0f));
-    Mat4 lightProj = Mat4::ortho(-18.0f, 18.0f, -15.0f, 15.0f, 2.0f, 52.0f);
+    Mat4 lightProj = Mat4::ortho(-38.0f, 38.0f, -36.0f, 36.0f, 2.0f, 95.0f);
     Mat4 lightSpace = lightProj * lightView;
 
     // ------------------------------------------------------------------------
@@ -1719,6 +2016,8 @@ void display() {
     pls.push_back({Vec3(-6.2f, 2.5f, 1.8f), Vec3(1.0f, 0.55f, 0.22f) * nightBoost * (0.5f + 0.5f * std::sin(gTime * 5.2f)), 6.5f});
     pls.push_back({Vec3( 5.8f, 2.5f, 1.8f), Vec3(0.25f, 0.95f, 0.85f) * nightBoost * (0.5f + 0.5f * std::sin(gTime * 5.2f + 1.7f)), 6.5f});
     pls.push_back({Vec3( 8.2f, 2.5f, 4.4f), Vec3(0.75f, 0.35f, 1.00f) * nightBoost * (0.5f + 0.5f * std::sin(gTime * 5.2f + 3.1f)), 6.5f});
+    const Vec3 lp[5] = {{-16,3,5}, {16,4,4}, {17,3,11}, {0,4,21}, {0,4,15}};
+    for (int i = 0; i < 5; ++i) pls.push_back({lp[i], Vec3(1.0f, 0.75f, 0.45f) * (1.3f * gNight), 10.0f});
     if (gFlashStrength > 0.01f) {
         pls.push_back({gFlashPos, gFlashColor * (gFlashStrength * 2.8f), 22.0f});
     }
@@ -1826,9 +2125,11 @@ void display() {
     drawHudRect(-0.98f, 0.83f, 1.96f, 0.14f, Vec3(0.05f, 0.07f, 0.12f), 0.58f);
     char status[160];
     std::snprintf(status, sizeof(status),
-        "M:DAY/NIGHT(%s)  N:RAIN(%s)  F:FIREWORKS  UP/DN:WHEEL(%+dX)  C:CAM(%d/4)  WASD+MOUSE:MOVE",
+        "M:DAY/NIGHT(%s)  N:RAIN(%s)  F:FIREWORKS  UP/DN:WHEEL(%+dX)  C:CAM(%d/8)  WASD+MOUSE:MOVE",
         gIsNight ? "NIGHT" : "DAY", gIsRaining ? "ON" : "OFF", gWheelSpeed, gCamPreset + 1);
     drawHudText(-0.96f, 0.875f, 0.021f, 0.045f, status, Vec3(0.96f, 0.96f, 0.92f));
+    drawHudRect(-0.98f, 0.76f, 1.96f, 0.07f, Vec3(0.05f, 0.07f, 0.12f), 0.58f);
+    drawHudText(-0.96f, 0.772f, 0.021f, 0.045f, "R:RIDES ON/OFF  G:FIREWORK SHOW  Q/E:HEIGHT  SCROLL:ZOOM", Vec3(1.0f, 0.86f, 0.4f));
     glEnable(GL_DEPTH_TEST);
 
     glutSwapBuffers();
@@ -1851,7 +2152,13 @@ void timer(int value) {
     gCamPos.y = clampf(gCamPos.y, 0.8f, 24.0f);
 
     // Ferris Wheel Rotation (-3x to +3x)
-    gWheelAngle += gWheelSpeed * 0.45f * dt;
+    if (gRidesOn) {
+        gWheelAngle += gWheelSpeed * 0.45f * dt;
+        gRideAngle  += gWheelSpeed * 0.60f * dt;
+    }
+    static float showTimer = 0.0f;
+    showTimer += dt;
+    if (gFireShow && showTimer > 0.6f) { showTimer = 0.0f; spawnFireworkRocket(); }
 
     // Walking 3D Visitors
     gWalkPhase += 5.5f * dt;
@@ -1942,8 +2249,8 @@ void timer(int value) {
             d.x -= 2.4f * dt;
             if (d.y < 0.0f) {
                 d.y = randf(12.0f, 16.0f);
-                d.x = randf(-18.0f, 18.0f);
-                d.z = randf(-16.0f, 14.0f);
+                d.x = randf(-28.0f, 28.0f);
+                d.z = randf(-16.0f, 30.0f);
             }
         }
     }
@@ -1957,6 +2264,8 @@ void keyboardDown(unsigned char key, int x, int y) {
     if (key == 'm' || key == 'M') gIsNight = !gIsNight;
     else if (key == 'n' || key == 'N') gIsRaining = !gIsRaining;
     else if (key == 'f' || key == 'F') spawnFireworkRocket();
+    else if (key == 'r' || key == 'R') gRidesOn = !gRidesOn;
+    else if (key == 'g' || key == 'G') gFireShow = !gFireShow;
     else if (key == 'c' || key == 'C') setCameraPreset(gCamPreset + 1);
 }
 
