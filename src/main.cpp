@@ -20,7 +20,7 @@ void circleLine(GLfloat x, GLfloat y, GLfloat radius)
 
     int i;
 
-    int lineAmount = 100;
+    int lineAmount = 180;
 
     GLfloat twicePi = 2.0f * PI;
 
@@ -30,13 +30,13 @@ void circleLine(GLfloat x, GLfloat y, GLfloat radius)
 
 
 
-    for(i = 0; i <= lineAmount; i++)
+    for(i = 0; i < lineAmount; i++)
 
     {
 
         glVertex2f(
 
-            x + (radius * cos(i * twicePi / lineAmount)),
+            x + (0.5f * radius * cos(i * twicePi / lineAmount)),
 
             y + (radius * sin(i * twicePi / lineAmount))
 
@@ -60,7 +60,7 @@ void circleFill(GLfloat x, GLfloat y, GLfloat radius)
 
     int i;
 
-    int triangleAmount = 20;
+    int triangleAmount = 180;
 
     GLfloat twicePi = 2.0f * PI;
 
@@ -80,7 +80,7 @@ void circleFill(GLfloat x, GLfloat y, GLfloat radius)
 
         glVertex2f(
 
-            x + (radius * cos(i * twicePi / triangleAmount)),
+            x + (0.5f * radius * cos(i * twicePi / triangleAmount)),
 
             y + (radius * sin(i * twicePi / triangleAmount))
 
@@ -107,152 +107,212 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
     glTranslatef(dx, dy, 0.0f);
     glScalef(scale, scale, 1.0f);
 
-    // Head and neck
-    glColor3ub(232, 177, 132);
-    circleFill(-0.30f, -0.195f, 0.045f);
+    // Ground shadow
+    glPushMatrix();
+        glTranslatef(-0.300f, -0.665f, 0.0f);
+        glScalef(2.4f, 0.40f, 1.0f);
+        glColor4ub(170, 120, 70, 95);
+        circleFill(0.0f, 0.0f, 0.042f);
+    glPopMatrix();
 
-    // Hair cap
-    glColor3ub(25, 20, 18);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.345f, -0.185f);
-        glVertex2f(-0.340f, -0.158f);
-        glVertex2f(-0.318f, -0.145f);
-        glVertex2f(-0.287f, -0.145f);
-        glVertex2f(-0.260f, -0.165f);
-        glVertex2f(-0.257f, -0.184f);
-        glVertex2f(-0.278f, -0.174f);
-        glVertex2f(-0.312f, -0.171f);
-    glEnd();
-
-    // Woman's tied-back hair bun
+    // Woman's tied-back hair bun (drawn behind head)
     if (style == 1) {
-        circleFill(-0.350f, -0.170f, 0.035f);
+        glColor3ub(28, 22, 20);
+        circleFill(-0.326f, -0.172f, 0.022f);
+        glColor3ub(225, 65, 95);
+        glLineWidth(2.0f);
+        glBegin(GL_LINES);
+            glVertex2f(-0.317f, -0.160f);
+            glVertex2f(-0.317f, -0.184f);
+        glEnd();
+        glLineWidth(1.0f);
     }
 
-    // Ears and face details
-    glColor3ub(232, 177, 132);
-    circleFill(-0.345f, -0.198f, 0.010f);
-    circleFill(-0.255f, -0.198f, 0.010f);
-    glColor3ub(30, 25, 22);
-    circleFill(-0.316f, -0.197f, 0.004f);
-    circleFill(-0.284f, -0.197f, 0.004f);
+    // Ears
+    glColor3ub(224, 168, 124);
+    circleFill(-0.322f, -0.198f, 0.0085f);
+    circleFill(-0.278f, -0.198f, 0.0085f);
 
-    // Neck
-    glColor3ub(232, 177, 132);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.315f, -0.232f);
-        glVertex2f(-0.285f, -0.232f);
-        glVertex2f(-0.285f, -0.265f);
-        glVertex2f(-0.315f, -0.265f);
+    // Head
+    glColor3ub(235, 180, 136);
+    circleFill(-0.300f, -0.195f, 0.044f);
+
+    // Natural hair cap
+    glColor3ub(28, 22, 20);
+    glBegin(GL_POLYGON);
+        glVertex2f(-0.323f, -0.185f);
+        glVertex2f(-0.321f, -0.162f);
+        glVertex2f(-0.311f, -0.150f);
+        glVertex2f(-0.289f, -0.150f);
+        glVertex2f(-0.279f, -0.162f);
+        glVertex2f(-0.277f, -0.185f);
+        glVertex2f(-0.286f, -0.174f);
+        glVertex2f(-0.300f, -0.171f);
+        glVertex2f(-0.314f, -0.174f);
     glEnd();
 
-    // Shirt / upper body
+    // Eyes, eyebrows, subtle smile
+    glColor3ub(30, 24, 22);
+    circleFill(-0.308f, -0.193f, 0.0045f);
+    circleFill(-0.292f, -0.193f, 0.0045f);
+    glLineWidth(1.5f);
+    glBegin(GL_LINES);
+        glVertex2f(-0.313f, -0.184f); glVertex2f(-0.304f, -0.183f);
+        glVertex2f(-0.296f, -0.183f); glVertex2f(-0.287f, -0.184f);
+    glEnd();
+    glColor3ub(165, 82, 72);
+    glBegin(GL_LINE_STRIP);
+        glVertex2f(-0.306f, -0.213f);
+        glVertex2f(-0.300f, -0.217f);
+        glVertex2f(-0.294f, -0.213f);
+    glEnd();
+    glLineWidth(1.0f);
+
+    // Neck with subtle chin shadow
+    glColor3ub(218, 162, 118);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.308f, -0.234f);
+        glVertex2f(-0.292f, -0.234f);
+        glVertex2f(-0.292f, -0.262f);
+        glVertex2f(-0.308f, -0.262f);
+    glEnd();
+
+    // Shirt / upper body (natural shoulder-to-waist taper)
     glColor3ub(shirtR, shirtG, shirtB);
     glBegin(GL_POLYGON);
-        glVertex2f(-0.315f, -0.255f);
-        glVertex2f(-0.285f, -0.255f);
-        glVertex2f(-0.245f, -0.280f);
-        glVertex2f(-0.240f, -0.425f);
-        glVertex2f(-0.260f, -0.465f);
-        glVertex2f(-0.340f, -0.465f);
-        glVertex2f(-0.365f, -0.425f);
-        glVertex2f(-0.360f, -0.280f);
+        glVertex2f(-0.309f, -0.256f);
+        glVertex2f(-0.291f, -0.256f);
+        glVertex2f(-0.262f, -0.274f);
+        glVertex2f(-0.271f, -0.442f);
+        glVertex2f(-0.329f, -0.442f);
+        glVertex2f(-0.338f, -0.274f);
     glEnd();
 
-    // Neckline
-    glColor3ub(245, 230, 205);
+    // Sleeves matching shirt
+    glBegin(GL_QUADS);
+        glVertex2f(-0.338f, -0.274f);
+        glVertex2f(-0.329f, -0.304f);
+        glVertex2f(-0.337f, -0.352f);
+        glVertex2f(-0.353f, -0.344f);
+
+        glVertex2f(-0.262f, -0.274f);
+        glVertex2f(-0.247f, -0.344f);
+        glVertex2f(-0.263f, -0.352f);
+        glVertex2f(-0.271f, -0.304f);
+    glEnd();
+
+    // Collar / neckline
+    glColor3ub(248, 236, 215);
     glBegin(GL_TRIANGLES);
-        glVertex2f(-0.318f, -0.255f);
-        glVertex2f(-0.282f, -0.255f);
-        glVertex2f(-0.300f, -0.285f);
+        glVertex2f(-0.310f, -0.256f);
+        glVertex2f(-0.290f, -0.256f);
+        glVertex2f(-0.300f, -0.280f);
     glEnd();
 
-    // Arms and hands
-    glColor3ub(232, 177, 132);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.360f, -0.280f);
-        glVertex2f(-0.382f, -0.300f);
-        glVertex2f(-0.420f, -0.405f);
-        glVertex2f(-0.402f, -0.425f);
-        glVertex2f(-0.375f, -0.405f);
-        glVertex2f(-0.340f, -0.330f);
-    glEnd();
-    circleFill(-0.411f, -0.416f, 0.018f);
+    // Forearms and hands (slimmer, natural downward angle)
+    glColor3ub(235, 180, 136);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.351f, -0.346f);
+        glVertex2f(-0.339f, -0.350f);
+        glVertex2f(-0.345f, -0.436f);
+        glVertex2f(-0.357f, -0.434f);
 
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.240f, -0.280f);
-        glVertex2f(-0.218f, -0.300f);
-        glVertex2f(-0.185f, -0.405f);
-        glVertex2f(-0.202f, -0.425f);
-        glVertex2f(-0.228f, -0.405f);
-        glVertex2f(-0.260f, -0.330f);
+        glVertex2f(-0.261f, -0.350f);
+        glVertex2f(-0.249f, -0.346f);
+        glVertex2f(-0.243f, -0.434f);
+        glVertex2f(-0.255f, -0.436f);
     glEnd();
-    circleFill(-0.194f, -0.416f, 0.018f);
+    circleFill(-0.351f, -0.439f, 0.013f);
+    circleFill(-0.249f, -0.439f, 0.013f);
 
     if (style == 1) {
-        // Long colourful sari skirt, with a gold diagonal border
+        // Long colourful sari skirt with draped pallu and gold border
         glColor3ub(145, 28, 190);
         glBegin(GL_POLYGON);
-            glVertex2f(-0.340f, -0.445f);
-            glVertex2f(-0.260f, -0.445f);
-            glVertex2f(-0.205f, -0.665f);
-            glVertex2f(-0.435f, -0.665f);
+            glVertex2f(-0.329f, -0.438f);
+            glVertex2f(-0.271f, -0.438f);
+            glVertex2f(-0.248f, -0.655f);
+            glVertex2f(-0.352f, -0.655f);
         glEnd();
-        glColor3ub(255, 205, 45);
-        glLineWidth(3.0f);
+        // Draped diagonal sari pallu across torso
+        glColor3ub(168, 42, 212);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.329f, -0.438f);
+            glVertex2f(-0.304f, -0.438f);
+            glVertex2f(-0.262f, -0.274f);
+            glVertex2f(-0.278f, -0.270f);
+        glEnd();
+        // Gold borders on pallu & sari hem
+        glColor3ub(248, 198, 42);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.352f, -0.642f);
+            glVertex2f(-0.248f, -0.642f);
+            glVertex2f(-0.248f, -0.655f);
+            glVertex2f(-0.352f, -0.655f);
+        glEnd();
+        glLineWidth(2.5f);
         glBegin(GL_LINES);
-            glVertex2f(-0.270f, -0.470f);
-            glVertex2f(-0.410f, -0.640f);
-            glVertex2f(-0.435f, -0.665f);
-            glVertex2f(-0.205f, -0.665f);
+            glVertex2f(-0.326f, -0.436f);
+            glVertex2f(-0.277f, -0.271f);
         glEnd();
         glLineWidth(1.0f);
         // Feet visible below the sari
-        glColor3ub(48, 32, 25);
+        glColor3ub(55, 36, 28);
         glBegin(GL_QUADS);
-            glVertex2f(-0.405f, -0.665f);
-            glVertex2f(-0.365f, -0.665f);
-            glVertex2f(-0.355f, -0.685f);
-            glVertex2f(-0.420f, -0.685f);
-            glVertex2f(-0.245f, -0.665f);
-            glVertex2f(-0.205f, -0.665f);
-            glVertex2f(-0.190f, -0.685f);
-            glVertex2f(-0.255f, -0.685f);
+            glVertex2f(-0.334f, -0.655f);
+            glVertex2f(-0.312f, -0.655f);
+            glVertex2f(-0.309f, -0.672f);
+            glVertex2f(-0.337f, -0.672f);
+
+            glVertex2f(-0.288f, -0.655f);
+            glVertex2f(-0.266f, -0.655f);
+            glVertex2f(-0.263f, -0.672f);
+            glVertex2f(-0.291f, -0.672f);
         glEnd();
     } else {
-        // Two trouser legs
-        glColor3ub(42, 62, 115);
+        // Belt
+        glColor3ub(48, 32, 22);
         glBegin(GL_QUADS);
-            glVertex2f(-0.345f, -0.450f);
-            glVertex2f(-0.300f, -0.450f);
-            glVertex2f(-0.315f, -0.625f);
-            glVertex2f(-0.355f, -0.625f);
+            glVertex2f(-0.329f, -0.434f);
+            glVertex2f(-0.271f, -0.434f);
+            glVertex2f(-0.271f, -0.446f);
+            glVertex2f(-0.329f, -0.446f);
+        glEnd();
 
-            glVertex2f(-0.300f, -0.450f);
-            glVertex2f(-0.255f, -0.450f);
-            glVertex2f(-0.235f, -0.625f);
-            glVertex2f(-0.275f, -0.625f);
+        // Two proportional trouser legs
+        glColor3ub(40, 62, 118);
+        glBegin(GL_QUADS);
+            glVertex2f(-0.328f, -0.446f);
+            glVertex2f(-0.302f, -0.446f);
+            glVertex2f(-0.306f, -0.635f);
+            glVertex2f(-0.332f, -0.635f);
+
+            glVertex2f(-0.298f, -0.446f);
+            glVertex2f(-0.272f, -0.446f);
+            glVertex2f(-0.268f, -0.635f);
+            glVertex2f(-0.294f, -0.635f);
         glEnd();
 
         // Shoes
         glColor3ub(35, 27, 23);
         glBegin(GL_QUADS);
-            glVertex2f(-0.360f, -0.620f);
-            glVertex2f(-0.315f, -0.620f);
-            glVertex2f(-0.305f, -0.650f);
-            glVertex2f(-0.375f, -0.650f);
+            glVertex2f(-0.336f, -0.635f);
+            glVertex2f(-0.305f, -0.635f);
+            glVertex2f(-0.305f, -0.658f);
+            glVertex2f(-0.340f, -0.658f);
 
-            glVertex2f(-0.275f, -0.620f);
-            glVertex2f(-0.235f, -0.620f);
-            glVertex2f(-0.215f, -0.650f);
-            glVertex2f(-0.280f, -0.650f);
+            glVertex2f(-0.295f, -0.635f);
+            glVertex2f(-0.264f, -0.635f);
+            glVertex2f(-0.260f, -0.658f);
+            glVertex2f(-0.295f, -0.658f);
         glEnd();
-    }
 
-    // Shirt buttons
-    glColor3ub(245, 220, 170);
-    circleFill(-0.300f, -0.315f, 0.004f);
-    circleFill(-0.300f, -0.345f, 0.004f);
+        // Shirt buttons
+        glColor3ub(245, 225, 180);
+        circleFill(-0.300f, -0.308f, 0.0045f);
+        circleFill(-0.300f, -0.342f, 0.0045f);
+        circleFill(-0.300f, -0.376f, 0.0045f);
+    }
 
     glPopMatrix();
 }
@@ -269,8 +329,8 @@ void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
 // =====================================================
 void drawCoordinateStructureAndPerson()
 {
-    // Back wall of the stall
-    glColor3ub(222, 184, 135);
+    // Back wall of the stall (darker shaded interior)
+    glColor3ub(182, 142, 98);
     glBegin(GL_QUADS);
         glVertex2f(0.12f, -0.25f);
         glVertex2f(0.34f, -0.25f);
@@ -295,13 +355,20 @@ void drawCoordinateStructureAndPerson()
         glVertex2f(0.345f, -0.055f);
     glEnd();
 
-    // Roof: one continuous, properly ordered polygon
+    // Roof: pitched awning with shaded ridge
     glColor3ub(190, 45, 38);
     glBegin(GL_POLYGON);
         glVertex2f(0.055f, -0.055f);
         glVertex2f(0.125f,  0.105f);
         glVertex2f(0.335f,  0.105f);
         glVertex2f(0.405f, -0.055f);
+    glEnd();
+    glColor3ub(218, 72, 58);
+    glBegin(GL_QUADS);
+        glVertex2f(0.125f,  0.105f);
+        glVertex2f(0.335f,  0.105f);
+        glVertex2f(0.360f,  0.045f);
+        glVertex2f(0.100f,  0.045f);
     glEnd();
 
     // Roof fascia / bottom beam
@@ -313,8 +380,7 @@ void drawCoordinateStructureAndPerson()
         glVertex2f(0.075f, -0.085f);
     glEnd();
 
-    // Colourful triangular flags added to this previously undecorated stall
-    // Rope under the roof beam
+    // Colourful triangular flags under the roof beam
     glColor3ub(77, 51, 31);
     glLineWidth(2.0f);
     glBegin(GL_LINES);
@@ -344,19 +410,33 @@ void drawCoordinateStructureAndPerson()
         glVertex2f(0.335f, -0.085f); glVertex2f(0.385f, -0.085f); glVertex2f(0.360f, -0.135f);
     glEnd();
 
-    // Small stall owner: round head and compact coloured body.
-    glColor3ub(255, 210, 160);
-    circleFill(0.235f, -0.155f, 0.018f);
+    // Stall owner: natural round head, rounded hair, eyes, and shirt
+    glColor3ub(35, 26, 22);
+    circleFill(0.235f, -0.149f, 0.023f);
+    glColor3ub(245, 195, 150);
+    circleFill(0.235f, -0.156f, 0.021f);
+    glColor3ub(35, 26, 22);
+    glBegin(GL_POLYGON);
+        glVertex2f(0.224f, -0.151f);
+        glVertex2f(0.226f, -0.141f);
+        glVertex2f(0.235f, -0.136f);
+        glVertex2f(0.244f, -0.141f);
+        glVertex2f(0.246f, -0.151f);
+        glVertex2f(0.239f, -0.147f);
+        glVertex2f(0.231f, -0.147f);
+    glEnd();
+    circleFill(0.231f, -0.156f, 0.0025f);
+    circleFill(0.239f, -0.156f, 0.0025f);
     glColor3ub(45, 155, 90);
-    glBegin(GL_QUADS);
-        glVertex2f(0.210f, -0.177f);
-        glVertex2f(0.260f, -0.177f);
-        glVertex2f(0.260f, -0.242f);
-        glVertex2f(0.210f, -0.242f);
+    glBegin(GL_POLYGON);
+        glVertex2f(0.212f, -0.180f);
+        glVertex2f(0.258f, -0.180f);
+        glVertex2f(0.262f, -0.240f);
+        glVertex2f(0.208f, -0.240f);
     glEnd();
 
-    // Counter top (shelf)
-    glColor3ub(185, 126, 72);
+    // Counter top (shelf) with highlight edge
+    glColor3ub(195, 136, 80);
     glBegin(GL_QUADS);
         glVertex2f(0.065f, -0.225f);
         glVertex2f(0.395f, -0.225f);
@@ -364,13 +444,20 @@ void drawCoordinateStructureAndPerson()
         glVertex2f(0.085f, -0.255f);
     glEnd();
 
-    // Counter front panel
+    // Counter front panel + recessed inset
     glColor3ub(105, 65, 39);
     glBegin(GL_QUADS);
         glVertex2f(0.105f, -0.255f);
         glVertex2f(0.355f, -0.255f);
         glVertex2f(0.355f, -0.34f);
         glVertex2f(0.105f, -0.34f);
+    glEnd();
+    glColor3ub(122, 78, 48);
+    glBegin(GL_QUADS);
+        glVertex2f(0.120f, -0.268f);
+        glVertex2f(0.340f, -0.268f);
+        glVertex2f(0.340f, -0.326f);
+        glVertex2f(0.120f, -0.326f);
     glEnd();
 
     // Bottom base / foot rail
@@ -382,16 +469,25 @@ void drawCoordinateStructureAndPerson()
         glVertex2f(0.095f, -0.365f);
     glEnd();
 
-    // Small colourful goods displayed on the counter
-    glColor3ub(176, 91, 48);
-    circleFill(0.17f, -0.205f, 0.022f);
-    circleFill(0.24f, -0.205f, 0.022f);
-    circleFill(0.31f, -0.205f, 0.022f);
-
+    // Three realistic clay pots displayed on the counter (body, neck, rim, highlight)
+    glColor3ub(178, 88, 46);
+    circleFill(0.17f, -0.205f, 0.024f);
+    circleFill(0.24f, -0.205f, 0.024f);
+    circleFill(0.31f, -0.205f, 0.024f);
+    glColor3ub(135, 62, 32);
+    glBegin(GL_QUADS);
+        glVertex2f(0.163f, -0.183f); glVertex2f(0.177f, -0.183f); glVertex2f(0.175f, -0.174f); glVertex2f(0.165f, -0.174f);
+        glVertex2f(0.233f, -0.183f); glVertex2f(0.247f, -0.183f); glVertex2f(0.245f, -0.174f); glVertex2f(0.235f, -0.174f);
+        glVertex2f(0.303f, -0.183f); glVertex2f(0.317f, -0.183f); glVertex2f(0.315f, -0.174f); glVertex2f(0.305f, -0.174f);
+    glEnd();
+    glColor3ub(212, 124, 78);
+    circleFill(0.166f, -0.197f, 0.005f);
+    circleFill(0.236f, -0.197f, 0.005f);
+    circleFill(0.306f, -0.197f, 0.005f);
     glColor3ub(103, 58, 37);
-    circleLine(0.17f, -0.205f, 0.022f);
-    circleLine(0.24f, -0.205f, 0.022f);
-    circleLine(0.31f, -0.205f, 0.022f);
+    circleLine(0.17f, -0.205f, 0.024f);
+    circleLine(0.24f, -0.205f, 0.024f);
+    circleLine(0.31f, -0.205f, 0.024f);
 }
 
 
@@ -502,16 +598,29 @@ void drawPinwheelStall()
         glVertex2f(0.21f, 0.095f); glVertex2f(0.27f, 0.095f); glVertex2f(0.24f, 0.045f);
     glEnd();
 
-    // Simple stall owner, matching the supplied reference image:
-    // a round head and a blue upper-body rectangle behind the counter.
-    glColor3ub(255, 210, 160);
-    circleFill(-0.10f, 0.005f, 0.026f);
+    // Stall owner: round head, rounded hair, eyes, and blue shirt behind the counter
+    glColor3ub(35, 26, 22);
+    circleFill(-0.10f, 0.012f, 0.029f);
+    glColor3ub(245, 195, 150);
+    circleFill(-0.10f, 0.004f, 0.027f);
+    glColor3ub(35, 26, 22);
+    glBegin(GL_POLYGON);
+        glVertex2f(-0.114f, 0.010f);
+        glVertex2f(-0.111f, 0.024f);
+        glVertex2f(-0.100f, 0.030f);
+        glVertex2f(-0.089f, 0.024f);
+        glVertex2f(-0.086f, 0.010f);
+        glVertex2f(-0.095f, 0.015f);
+        glVertex2f(-0.105f, 0.015f);
+    glEnd();
+    circleFill(-0.105f, 0.004f, 0.003f);
+    circleFill(-0.095f, 0.004f, 0.003f);
     glColor3ub(35, 95, 235);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.137f, -0.028f);
-        glVertex2f(-0.063f, -0.028f);
-        glVertex2f(-0.063f, -0.095f);
-        glVertex2f(-0.137f, -0.095f);
+    glBegin(GL_POLYGON);
+        glVertex2f(-0.130f, -0.028f);
+        glVertex2f(-0.070f, -0.028f);
+        glVertex2f(-0.064f, -0.095f);
+        glVertex2f(-0.136f, -0.095f);
     glEnd();
 
     // Counter shelf is drawn over the lower part of the owner,
@@ -557,61 +666,37 @@ void drawPinwheelStall()
     glEnd();
     glLineWidth(1.0f);
 
-    // Pinwheel 1 - yellow and red blades
+    // Pinwheel 1 - crisp 4-blade pinwheel (aspect-corrected)
     glBegin(GL_TRIANGLES);
         glColor3ub(255, 210, 25);
-        glVertex2f(-0.16f, 0.015f);
-        glVertex2f(-0.22f, 0.055f);
-        glVertex2f(-0.18f, 0.005f);
-        glVertex2f(-0.16f, 0.015f);
-        glVertex2f(-0.12f, 0.075f);
-        glVertex2f(-0.14f, 0.015f);
+        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.19f, 0.045f); glVertex2f(-0.16f, 0.065f);
+        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.13f, -0.015f); glVertex2f(-0.16f, -0.035f);
         glColor3ub(225, 45, 45);
-        glVertex2f(-0.16f, 0.015f);
-        glVertex2f(-0.10f,-0.025f);
-        glVertex2f(-0.15f, 0.005f);
-        glVertex2f(-0.16f, 0.015f);
-        glVertex2f(-0.20f,-0.045f);
-        glVertex2f(-0.17f, 0.005f);
+        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.13f, 0.045f); glVertex2f(-0.12f, 0.015f);
+        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.19f, -0.015f); glVertex2f(-0.20f, 0.015f);
 
         // Pinwheel 2 - blue and red blades
         glColor3ub(45, 150, 225);
-        glVertex2f(0.00f, 0.015f);
-        glVertex2f(-0.06f, 0.055f);
-        glVertex2f(-0.02f, 0.005f);
-        glVertex2f(0.00f, 0.015f);
-        glVertex2f(0.04f, 0.075f);
-        glVertex2f(0.02f, 0.015f);
+        glVertex2f(0.00f, 0.015f); glVertex2f(-0.03f, 0.045f); glVertex2f(0.00f, 0.065f);
+        glVertex2f(0.00f, 0.015f); glVertex2f(0.03f, -0.015f); glVertex2f(0.00f, -0.035f);
         glColor3ub(220, 55, 55);
-        glVertex2f(0.00f, 0.015f);
-        glVertex2f(0.06f,-0.025f);
-        glVertex2f(0.01f, 0.005f);
-        glVertex2f(0.00f, 0.015f);
-        glVertex2f(-0.04f,-0.045f);
-        glVertex2f(-0.01f, 0.005f);
+        glVertex2f(0.00f, 0.015f); glVertex2f(0.03f, 0.045f); glVertex2f(0.04f, 0.015f);
+        glVertex2f(0.00f, 0.015f); glVertex2f(-0.03f, -0.015f); glVertex2f(-0.04f, 0.015f);
 
         // Pinwheel 3 - yellow and red blades
         glColor3ub(255, 210, 25);
-        glVertex2f(0.16f, 0.015f);
-        glVertex2f(0.10f, 0.055f);
-        glVertex2f(0.14f, 0.005f);
-        glVertex2f(0.16f, 0.015f);
-        glVertex2f(0.20f, 0.075f);
-        glVertex2f(0.18f, 0.015f);
+        glVertex2f(0.16f, 0.015f); glVertex2f(0.13f, 0.045f); glVertex2f(0.16f, 0.065f);
+        glVertex2f(0.16f, 0.015f); glVertex2f(0.19f, -0.015f); glVertex2f(0.16f, -0.035f);
         glColor3ub(225, 45, 45);
-        glVertex2f(0.16f, 0.015f);
-        glVertex2f(0.22f,-0.025f);
-        glVertex2f(0.17f, 0.005f);
-        glVertex2f(0.16f, 0.015f);
-        glVertex2f(0.12f,-0.045f);
-        glVertex2f(0.15f, 0.005f);
+        glVertex2f(0.16f, 0.015f); glVertex2f(0.19f, 0.045f); glVertex2f(0.20f, 0.015f);
+        glVertex2f(0.16f, 0.015f); glVertex2f(0.13f, -0.015f); glVertex2f(0.12f, 0.015f);
     glEnd();
 
     // Pinwheel centers
     glColor3ub(255, 230, 100);
-    circleFill(-0.16f, 0.015f, 0.009f);
-    circleFill( 0.00f, 0.015f, 0.009f);
-    circleFill( 0.16f, 0.015f, 0.009f);
+    circleFill(-0.16f, 0.015f, 0.010f);
+    circleFill( 0.00f, 0.015f, 0.010f);
+    circleFill( 0.16f, 0.015f, 0.010f);
 
     glPopMatrix();
 }
@@ -624,7 +709,7 @@ void drawPinwheelStall()
 void house1()
 {
     // House-1 Body
-    glColor3f(1.0f, 0.85f, 0.60f);
+    glColor3f(0.98f, 0.85f, 0.62f);
     glBegin(GL_QUADS);
         glVertex2f(-0.18f, -0.12f);
         glVertex2f(-0.18f,  0.00f);
@@ -632,39 +717,73 @@ void house1()
         glVertex2f(-0.34f, -0.12f);
     glEnd();
 
-    // House-1 Door
-    glColor3f(0.55f, 0.35f, 0.18f);
+    // Subtle eave shadow
+    glColor3f(0.86f, 0.72f, 0.50f);
     glBegin(GL_QUADS);
-        glVertex2f(-0.22f, -0.12f);
-        glVertex2f(-0.22f, -0.06f);
-        glVertex2f(-0.26f, -0.06f);
-        glVertex2f(-0.26f, -0.12f);
+        glVertex2f(-0.18f, -0.015f);
+        glVertex2f(-0.18f,  0.00f);
+        glVertex2f(-0.34f,  0.00f);
+        glVertex2f(-0.34f, -0.015f);
     glEnd();
 
-    // House-1 Window 1
-    glColor3f(0.55f, 0.35f, 0.18f);
+    // House-1 Door + frame
+    glColor3f(0.45f, 0.27f, 0.14f);
     glBegin(GL_QUADS);
-        glVertex2f(-0.28f, -0.08f);
-        glVertex2f(-0.28f, -0.04f);
-        glVertex2f(-0.32f, -0.04f);
-        glVertex2f(-0.32f, -0.08f);
+        glVertex2f(-0.218f, -0.12f);
+        glVertex2f(-0.218f, -0.056f);
+        glVertex2f(-0.262f, -0.056f);
+        glVertex2f(-0.262f, -0.12f);
+    glEnd();
+    glColor3f(0.58f, 0.36f, 0.19f);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.222f, -0.12f);
+        glVertex2f(-0.222f, -0.060f);
+        glVertex2f(-0.258f, -0.060f);
+        glVertex2f(-0.258f, -0.12f);
     glEnd();
 
+    // House-1 Window with panes
+    glColor3f(0.45f, 0.27f, 0.14f);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.278f, -0.082f);
+        glVertex2f(-0.278f, -0.038f);
+        glVertex2f(-0.322f, -0.038f);
+        glVertex2f(-0.322f, -0.082f);
+    glEnd();
+    glColor3f(0.75f, 0.90f, 0.98f);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.282f, -0.078f);
+        glVertex2f(-0.282f, -0.042f);
+        glVertex2f(-0.318f, -0.042f);
+        glVertex2f(-0.318f, -0.078f);
+    glEnd();
+    glColor3f(0.45f, 0.27f, 0.14f);
+    glBegin(GL_LINES);
+        glVertex2f(-0.300f, -0.078f); glVertex2f(-0.300f, -0.042f);
+        glVertex2f(-0.318f, -0.060f); glVertex2f(-0.282f, -0.060f);
+    glEnd();
 
-    // House-1 Roof (Shade)
-    glColor3f(0.60f, 0.42f, 0.26f);
+    // House-1 Roof with highlight ridge
+    glColor3f(0.58f, 0.38f, 0.22f);
     glBegin(GL_QUADS);
         glVertex2f(-0.16f, 0.00f);
         glVertex2f(-0.22f, 0.08f);
         glVertex2f(-0.32f, 0.08f);
         glVertex2f(-0.36f, 0.00f);
     glEnd();
+    glColor3f(0.68f, 0.46f, 0.28f);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.19f, 0.04f);
+        glVertex2f(-0.22f, 0.08f);
+        glVertex2f(-0.32f, 0.08f);
+        glVertex2f(-0.34f, 0.04f);
+    glEnd();
 }
 
 void house2()
 {
     // House-2 Body
-    glColor3f(1.0f, 0.85f, 0.60f);
+    glColor3f(0.98f, 0.85f, 0.62f);
     glBegin(GL_QUADS);
         glVertex2f( 0.08f, -0.10f);
         glVertex2f( 0.08f,  0.00f);
@@ -672,48 +791,81 @@ void house2()
         glVertex2f(-0.04f, -0.10f);
     glEnd();
 
+    // Subtle eave shadow
+    glColor3f(0.86f, 0.72f, 0.50f);
+    glBegin(GL_QUADS);
+        glVertex2f( 0.08f, -0.012f);
+        glVertex2f( 0.08f,  0.00f);
+        glVertex2f(-0.04f,  0.00f);
+        glVertex2f(-0.04f, -0.012f);
+    glEnd();
+
     // House-2 Door
-    glColor3f(0.55f, 0.35f, 0.18f);
+    glColor3f(0.45f, 0.27f, 0.14f);
     glBegin(GL_QUADS);
-        glVertex2f(0.04f, -0.10f);
-        glVertex2f(0.04f, -0.04f);
-        glVertex2f(0.00f, -0.04f);
-        glVertex2f(0.00f, -0.10f);
+        glVertex2f(0.042f, -0.10f);
+        glVertex2f(0.042f, -0.038f);
+        glVertex2f(-0.002f, -0.038f);
+        glVertex2f(-0.002f, -0.10f);
+    glEnd();
+    glColor3f(0.58f, 0.36f, 0.19f);
+    glBegin(GL_QUADS);
+        glVertex2f(0.038f, -0.10f);
+        glVertex2f(0.038f, -0.042f);
+        glVertex2f(0.002f, -0.042f);
+        glVertex2f(0.002f, -0.10f);
     glEnd();
 
-    // House-2 Windows
-    glColor3f(0.55f, 0.35f, 0.18f);
+    // House-2 Windows with panes
+    glColor3f(0.45f, 0.27f, 0.14f);
     glBegin(GL_QUADS);
-        // Left window
-        glVertex2f(-0.01f, -0.04f);
-        glVertex2f(-0.01f, -0.01f);
-        glVertex2f(-0.035f, -0.01f);
-        glVertex2f(-0.035f, -0.04f);
+        glVertex2f(-0.010f, -0.044f);
+        glVertex2f(-0.010f, -0.012f);
+        glVertex2f(-0.034f, -0.012f);
+        glVertex2f(-0.034f, -0.044f);
 
-        // Right window
-        glVertex2f(0.075f, -0.04f);
-        glVertex2f(0.075f, -0.01f);
-        glVertex2f(0.05f, -0.01f);
-        glVertex2f(0.05f, -0.04f);
+        glVertex2f(0.074f, -0.044f);
+        glVertex2f(0.074f, -0.012f);
+        glVertex2f(0.050f, -0.012f);
+        glVertex2f(0.050f, -0.044f);
+    glEnd();
+    glColor3f(0.75f, 0.90f, 0.98f);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.013f, -0.041f);
+        glVertex2f(-0.013f, -0.015f);
+        glVertex2f(-0.031f, -0.015f);
+        glVertex2f(-0.031f, -0.041f);
+
+        glVertex2f(0.071f, -0.041f);
+        glVertex2f(0.071f, -0.015f);
+        glVertex2f(0.053f, -0.015f);
+        glVertex2f(0.053f, -0.041f);
     glEnd();
 
-    // House-2 Roof (Shade)
-    glColor3f(0.60f, 0.42f, 0.26f);
+    // House-2 Roof with highlight ridge
+    glColor3f(0.58f, 0.38f, 0.22f);
     glBegin(GL_QUADS);
         glVertex2f( 0.10f, 0.00f);
         glVertex2f( 0.06f, 0.06f);
         glVertex2f(-0.04f, 0.06f);
         glVertex2f(-0.06f, 0.00f);
     glEnd();
+    glColor3f(0.68f, 0.46f, 0.28f);
+    glBegin(GL_QUADS);
+        glVertex2f( 0.08f, 0.03f);
+        glVertex2f( 0.06f, 0.06f);
+        glVertex2f(-0.04f, 0.06f);
+        glVertex2f(-0.05f, 0.03f);
+    glEnd();
 }
 
 void display() {
 
+   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
    glClear(GL_COLOR_BUFFER_BIT);
 
    glLoadIdentity();
-
-   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
 
 
@@ -757,698 +909,261 @@ void display() {
 
 
 
-    glColor3f(0.57f, 0.84f, 0.31f);
-
-
-
+    // Grass strip with sunlit horizon gradient
     glBegin(GL_QUADS);
-
-
-
+        glColor3f(0.45f, 0.74f, 0.24f);
         glVertex2f(-1.0f, -0.22f);
-
         glVertex2f( 1.0f, -0.22f);
-
+        glColor3f(0.58f, 0.85f, 0.33f);
         glVertex2f( 1.0f, -0.10f);
-
         glVertex2f(-1.0f, -0.10f);
-
-
-
     glEnd();
 
-    glColor3f(1.0f, 0.81f, 0.57f);
-
-
-
+    // Fairground earth with subtle foreground depth gradient
     glBegin(GL_QUADS);
-
-
-
+        glColor3f(0.94f, 0.73f, 0.47f);
         glVertex2f(-1.0f, -1.0f);
-
         glVertex2f( 1.0f, -1.0f);
-
+        glColor3f(1.00f, 0.82f, 0.58f);
         glVertex2f( 1.0f, -0.22f);
-
         glVertex2f(-1.0f, -0.22f);
-
-
-
     glEnd();
 
+    // Subtle dirt pathway leading toward the Entry Gate
+    glBegin(GL_QUADS);
+        glColor4ub(218, 168, 108, 120);
+        glVertex2f(-0.46f, -1.00f);
+        glVertex2f( 0.24f, -1.00f);
+        glColor4ub(228, 182, 124, 90);
+        glVertex2f( 0.14f, -0.22f);
+        glVertex2f(-0.36f, -0.22f);
+    glEnd();
 
+    // Soft glowing sun (true circle with warm halo)
+    glColor4ub(255, 224, 92, 55);
+    circleFill(0.84f, 0.80f, 0.145f);
+    glColor4ub(255, 218, 62, 110);
+    circleFill(0.84f, 0.80f, 0.118f);
+    glColor3ub(255, 215, 42);
+    circleFill(0.84f, 0.80f, 0.095f);
+    glColor3ub(255, 238, 125);
+    circleFill(0.84f, 0.80f, 0.068f);
 
-    glColor3ub(255, 217, 38);
-
-    circleFill(0.80f, 0.8f, 0.10f);
-
-
+    // ==============================
+    // Cloud 1 - Upper Left (round fluffy puffs + soft underside)
+    // ==============================
+    glColor3ub(226, 238, 250);
+    circleFill(-0.84f, 0.72f, 0.072f);
+    circleFill(-0.77f, 0.71f, 0.085f);
+    circleFill(-0.70f, 0.72f, 0.074f);
+    circleFill(-0.64f, 0.72f, 0.056f);
 
     glColor3ub(255, 255, 255);
-
-
-
-    // ==============================
-
-    // Cloud 1 - Upper Left
+    circleFill(-0.84f, 0.74f, 0.072f);
+    circleFill(-0.77f, 0.78f, 0.102f);
+    circleFill(-0.70f, 0.75f, 0.082f);
+    circleFill(-0.64f, 0.735f, 0.058f);
 
     // ==============================
-
-
-
-    circleFill(-0.90f, 0.74f, 0.07f);
-
-    circleFill(-0.80f, 0.78f, 0.10f);
-
-    circleFill(-0.70f, 0.74f, 0.08f);
-
-    circleFill(-0.62f, 0.73f, 0.06f);
-
-
-
-
-
-    // ==============================
-
     // Cloud 2 - Upper Middle
+    // ==============================
+    glColor3ub(226, 238, 250);
+    circleFill(-0.24f, 0.74f, 0.072f);
+    circleFill(-0.16f, 0.73f, 0.090f);
+    circleFill(-0.08f, 0.74f, 0.072f);
+
+    glColor3ub(255, 255, 255);
+    circleFill(-0.24f, 0.76f, 0.074f);
+    circleFill(-0.16f, 0.79f, 0.108f);
+    circleFill(-0.08f, 0.76f, 0.078f);
 
     // ==============================
-
-
-
-    circleFill(-0.28f, 0.76f, 0.08f);
-
-    circleFill(-0.14f, 0.76f, 0.11f);
-
-    circleFill(-0.04f, 0.76f, 0.08f);
-
-
-
-
-
-    // ==============================
-
     // Cloud 3 - Middle Sky
+    // ==============================
+    glColor3ub(226, 238, 250);
+    circleFill(0.03f, 0.54f, 0.062f);
+    circleFill(0.10f, 0.53f, 0.078f);
+    circleFill(0.17f, 0.54f, 0.062f);
+
+    glColor3ub(255, 255, 255);
+    circleFill(0.03f, 0.56f, 0.064f);
+    circleFill(0.10f, 0.58f, 0.092f);
+    circleFill(0.17f, 0.56f, 0.066f);
 
     // ==============================
-
-
-
-    circleFill(0.00f, 0.50f, 0.07f);
-
-    circleFill(0.10f, 0.50f, 0.10f);
-
-    circleFill(0.18f, 0.50f, 0.07f);
-
-
-
-   // Mountain 1
-
-    glColor3ub(64, 107, 56);
-
+    // Mountains with Lit Left & Shaded Right Slopes
+    // ==============================
+    // Mountain 1
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(-1.00f, -0.10f);
-
-        glVertex2f(-0.84f,  0.20f);
-
-        glVertex2f(-0.56f, -0.10f);
-
+        glColor3ub(78, 124, 62);
+        glVertex2f(-1.00f, -0.10f); glVertex2f(-0.84f,  0.20f); glVertex2f(-0.80f, -0.10f);
+        glColor3ub(54, 92, 48);
+        glVertex2f(-0.80f, -0.10f); glVertex2f(-0.84f,  0.20f); glVertex2f(-0.56f, -0.10f);
     glEnd();
-
-
 
     // Mountain 2
-
-    glColor3ub(82, 125, 66);
-
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(-0.84f, -0.10f);
-
-        glVertex2f(-0.60f,  0.20f);
-
-        glVertex2f(-0.34f, -0.10f);
-
+        glColor3ub(94, 140, 74);
+        glVertex2f(-0.84f, -0.10f); glVertex2f(-0.60f,  0.20f); glVertex2f(-0.58f, -0.10f);
+        glColor3ub(66, 108, 56);
+        glVertex2f(-0.58f, -0.10f); glVertex2f(-0.60f,  0.20f); glVertex2f(-0.34f, -0.10f);
     glEnd();
-
-
 
     // Mountain 3
-
-    glColor3ub(64, 107, 56);
-
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(-0.54f, -0.10f);
-
-        glVertex2f(-0.34f,  0.12f);
-
-        glVertex2f(-0.18f, -0.10f);
-
+        glColor3ub(78, 124, 62);
+        glVertex2f(-0.54f, -0.10f); glVertex2f(-0.34f,  0.12f); glVertex2f(-0.33f, -0.10f);
+        glColor3ub(54, 92, 48);
+        glVertex2f(-0.33f, -0.10f); glVertex2f(-0.34f,  0.12f); glVertex2f(-0.18f, -0.10f);
     glEnd();
-
-
 
     // Mountain 4
-
-    glColor3ub(82, 125, 66);
-
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(-0.34f, -0.10f);
-
-        glVertex2f(-0.06f,  0.20f);
-
-        glVertex2f( 0.16f, -0.10f);
-
+        glColor3ub(94, 140, 74);
+        glVertex2f(-0.34f, -0.10f); glVertex2f(-0.06f,  0.20f); glVertex2f(-0.05f, -0.10f);
+        glColor3ub(66, 108, 56);
+        glVertex2f(-0.05f, -0.10f); glVertex2f(-0.06f,  0.20f); glVertex2f( 0.16f, -0.10f);
     glEnd();
-
-
 
     // Mountain 5
-
-    glColor3ub(64, 107, 56);
-
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(-0.02f, -0.10f);
-
-        glVertex2f( 0.20f,  0.06f);
-
-        glVertex2f( 0.34f, -0.10f);
-
+        glColor3ub(78, 124, 62);
+        glVertex2f(-0.02f, -0.10f); glVertex2f( 0.20f,  0.06f); glVertex2f( 0.19f, -0.10f);
+        glColor3ub(54, 92, 48);
+        glVertex2f( 0.19f, -0.10f); glVertex2f( 0.20f,  0.06f); glVertex2f( 0.34f, -0.10f);
     glEnd();
-
-
 
     // Mountain 6
-
-    glColor3ub(82, 125, 66);
-
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(0.18f, -0.10f);
-
-        glVertex2f(0.36f,  0.04f);
-
-        glVertex2f(0.54f, -0.10f);
-
+        glColor3ub(94, 140, 74);
+        glVertex2f(0.18f, -0.10f); glVertex2f(0.36f,  0.04f); glVertex2f(0.36f, -0.10f);
+        glColor3ub(66, 108, 56);
+        glVertex2f(0.36f, -0.10f); glVertex2f(0.36f,  0.04f); glVertex2f(0.54f, -0.10f);
     glEnd();
-
-
 
     // Mountain 7
-
-    glColor3ub(64, 107, 56);
-
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(0.36f, -0.10f);
-
-        glVertex2f(0.64f,  0.06f);
-
-        glVertex2f(0.80f, -0.10f);
-
+        glColor3ub(78, 124, 62);
+        glVertex2f(0.36f, -0.10f); glVertex2f(0.64f,  0.06f); glVertex2f(0.62f, -0.10f);
+        glColor3ub(54, 92, 48);
+        glVertex2f(0.62f, -0.10f); glVertex2f(0.64f,  0.06f); glVertex2f(0.80f, -0.10f);
     glEnd();
-
-
 
     // Mountain 8
-
-    glColor3ub(82, 125, 66);
-
     glBegin(GL_TRIANGLES);
-
-        glVertex2f(0.68f, -0.10f);
-
-        glVertex2f(0.94f,  0.06f);
-
-        glVertex2f(1.10f, -0.10f);
-
+        glColor3ub(94, 140, 74);
+        glVertex2f(0.68f, -0.10f); glVertex2f(0.94f,  0.06f); glVertex2f(0.92f, -0.10f);
+        glColor3ub(66, 108, 56);
+        glVertex2f(0.92f, -0.10f); glVertex2f(0.94f,  0.06f); glVertex2f(1.10f, -0.10f);
     glEnd();
-
-
 
     // Draw the two small houses in the village background.
     house1();
     house2();
 
-
     // ==============================
-
-    // Supporting Pillars
-
+    // Ferris Wheel (True Circular Rim, 8 Spokes, 8 Hanging Cabins)
     // ==============================
-
-
-
-    glColor3ub(128, 87, 54);
-
-
-
-    // Left Pillar
-
+    // A-Frame Supporting Pillars
+    glColor3ub(115, 76, 46);
     glBegin(GL_QUADS);
-
-        glVertex2f(0.30f, -0.10f);
-
-        glVertex2f(0.34f, -0.10f);
-
-        glVertex2f(0.48f,  0.34f);
-
-        glVertex2f(0.44f,  0.34f);
-
-    glEnd();
-
-
-
-    // Right Pillar
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.62f, -0.10f);
-
+        // Left Leg
+        glVertex2f(0.39f, -0.10f);
+        glVertex2f(0.42f, -0.10f);
+        glVertex2f(0.55f,  0.44f);
+        glVertex2f(0.53f,  0.44f);
+        // Right Leg
         glVertex2f(0.66f, -0.10f);
-
-        glVertex2f(0.56f,  0.34f);
-
-        glVertex2f(0.52f,  0.34f);
-
+        glVertex2f(0.69f, -0.10f);
+        glVertex2f(0.55f,  0.44f);
+        glVertex2f(0.53f,  0.44f);
+        // Cross Brace
+        glVertex2f(0.435f, 0.06f);
+        glVertex2f(0.645f, 0.06f);
+        glVertex2f(0.640f, 0.085f);
+        glVertex2f(0.440f, 0.085f);
     glEnd();
 
+    // Wheel Outer Rim & Inner Bracing Ring
+    glColor3ub(132, 86, 44);
+    glLineWidth(4.0f);
+    circleLine(0.54f, 0.44f, 0.28f);
+    glColor3ub(175, 126, 72);
+    glLineWidth(2.0f);
+    circleLine(0.54f, 0.44f, 0.18f);
 
-
-
-
-    // ==============================
-
-    // Four Arms
-
-    // ==============================
-
-
-
-    glColor3ub(166, 117, 66);
-
-
-
-    // Right Upper Arm
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.56f, 0.48f);
-
-        glVertex2f(0.56f, 0.50f);
-
-        glVertex2f(0.72f, 0.66f);
-
-        glVertex2f(0.72f, 0.64f);
-
+    // 8 Radial Spokes
+    glColor3ub(150, 102, 56);
+    glLineWidth(2.5f);
+    glBegin(GL_LINES);
+    for (int k = 0; k < 8; k++) {
+        GLfloat a = (GLfloat)(k * PI / 4.0);
+        GLfloat rx = 0.54f + 0.14f * cos(a);
+        GLfloat ry = 0.44f + 0.28f * sin(a);
+        glVertex2f(0.54f, 0.44f);
+        glVertex2f(rx, ry);
+    }
     glEnd();
+    glLineWidth(1.0f);
 
-
-
-    // Right Lower Arm
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.56f, 0.42f);
-
-        glVertex2f(0.56f, 0.40f);
-
-        glVertex2f(0.72f, 0.24f);
-
-        glVertex2f(0.72f, 0.26f);
-
-    glEnd();
-
-
-
-    // Left Upper Arm
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.44f, 0.48f);
-
-        glVertex2f(0.44f, 0.50f);
-
-        glVertex2f(0.28f, 0.66f);
-
-        glVertex2f(0.28f, 0.64f);
-
-    glEnd();
-
-
-
-    // Left Lower Arm
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.44f, 0.42f);
-
-        glVertex2f(0.44f, 0.40f);
-
-        glVertex2f(0.28f, 0.24f);
-
-        glVertex2f(0.28f, 0.26f);
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Central Circle
-
-    // ==============================
-
-
-
+    // Central Hub & Axle
     glColor3ub(214, 161, 71);
-
-    circleFill(0.50f, 0.42f, 0.09f);
-
-
-
-    // Circle Outline
-
+    circleFill(0.54f, 0.44f, 0.055f);
     glColor3ub(107, 69, 36);
-
-    circleLine(0.50f, 0.42f, 0.09f);
-
-
-
-    // Small Central Axle
-
-    circleFill(0.50f, 0.42f, 0.012f);
-
-
-
-
-
-    // ==============================
-
-    // Right Upper Cabin
-
-    // ==============================
-
-
-
-    // Roof
-
-    glColor3ub(56, 122, 158);
-
-    glBegin(GL_TRIANGLES);
-
-        glVertex2f(0.72f, 0.66f);
-
-        glVertex2f(0.78f, 0.62f);
-
-        glVertex2f(0.66f, 0.62f);
-
-    glEnd();
-
-
-
-    // Left and Right Supports
-
-    glColor3ub(128, 87, 54);
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.68f, 0.62f);
-
-        glVertex2f(0.70f, 0.62f);
-
-        glVertex2f(0.70f, 0.58f);
-
-        glVertex2f(0.68f, 0.58f);
-
-
-
-        glVertex2f(0.74f, 0.62f);
-
-        glVertex2f(0.76f, 0.62f);
-
-        glVertex2f(0.76f, 0.58f);
-
-        glVertex2f(0.74f, 0.58f);
-
-    glEnd();
-
-
-
-    // Cabin Body
-
-    glColor3ub(230, 179, 77);
-
-    glBegin(GL_POLYGON);
-
-        glVertex2f(0.76f, 0.58f);
-
-        glVertex2f(0.76f, 0.54f);
-
-        glVertex2f(0.74f, 0.52f);
-
-        glVertex2f(0.70f, 0.52f);
-
-        glVertex2f(0.68f, 0.54f);
-
-        glVertex2f(0.68f, 0.58f);
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Right Lower Cabin
-
-    // ==============================
-
-
-
-    // Roof
-
-    glColor3ub(214, 89, 77);
-
-    glBegin(GL_TRIANGLES);
-
-        glVertex2f(0.72f, 0.26f);
-
-        glVertex2f(0.78f, 0.22f);
-
-        glVertex2f(0.66f, 0.22f);
-
-    glEnd();
-
-
-
-    // Left and Right Supports
-
-    glColor3ub(128, 87, 54);
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.68f, 0.22f);
-
-        glVertex2f(0.70f, 0.22f);
-
-        glVertex2f(0.70f, 0.18f);
-
-        glVertex2f(0.68f, 0.18f);
-
-
-
-        glVertex2f(0.74f, 0.22f);
-
-        glVertex2f(0.76f, 0.22f);
-
-        glVertex2f(0.76f, 0.18f);
-
-        glVertex2f(0.74f, 0.18f);
-
-    glEnd();
-
-
-
-    // Cabin Body
-
-    glColor3ub(230, 179, 77);
-
-    glBegin(GL_POLYGON);
-
-        glVertex2f(0.76f, 0.18f);
-
-        glVertex2f(0.76f, 0.14f);
-
-        glVertex2f(0.74f, 0.12f);
-
-        glVertex2f(0.70f, 0.12f);
-
-        glVertex2f(0.68f, 0.14f);
-
-        glVertex2f(0.68f, 0.18f);
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Left Lower Cabin
-
-    // ==============================
-
-
-
-    // Roof
-
-    glColor3ub(56, 122, 158);
-
-    glBegin(GL_TRIANGLES);
-
-        glVertex2f(0.28f, 0.26f);
-
-        glVertex2f(0.34f, 0.22f);
-
-        glVertex2f(0.22f, 0.22f);
-
-    glEnd();
-
-
-
-    // Left and Right Supports
-
-    glColor3ub(128, 87, 54);
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.24f, 0.22f);
-
-        glVertex2f(0.26f, 0.22f);
-
-        glVertex2f(0.26f, 0.18f);
-
-        glVertex2f(0.24f, 0.18f);
-
-
-
-        glVertex2f(0.30f, 0.22f);
-
-        glVertex2f(0.32f, 0.22f);
-
-        glVertex2f(0.32f, 0.18f);
-
-        glVertex2f(0.30f, 0.18f);
-
-    glEnd();
-
-
-
-    // Cabin Body
-
-    glColor3ub(230, 179, 77);
-
-    glBegin(GL_POLYGON);
-
-        glVertex2f(0.32f, 0.18f);
-
-        glVertex2f(0.32f, 0.14f);
-
-        glVertex2f(0.30f, 0.12f);
-
-        glVertex2f(0.26f, 0.12f);
-
-        glVertex2f(0.24f, 0.14f);
-
-        glVertex2f(0.24f, 0.18f);
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Left Upper Cabin
-
-    // ==============================
-
-
-
-    // Roof
-
-    glColor3ub(214, 89, 77);
-
-    glBegin(GL_TRIANGLES);
-
-        glVertex2f(0.28f, 0.66f);
-
-        glVertex2f(0.34f, 0.62f);
-
-        glVertex2f(0.22f, 0.62f);
-
-    glEnd();
-
-
-
-    // Left and Right Supports
-
-    glColor3ub(128, 87, 54);
-
-    glBegin(GL_QUADS);
-
-        glVertex2f(0.24f, 0.62f);
-
-        glVertex2f(0.26f, 0.62f);
-
-        glVertex2f(0.26f, 0.58f);
-
-        glVertex2f(0.24f, 0.58f);
-
-
-
-        glVertex2f(0.30f, 0.62f);
-
-        glVertex2f(0.32f, 0.62f);
-
-        glVertex2f(0.32f, 0.58f);
-
-        glVertex2f(0.30f, 0.58f);
-
-    glEnd();
-
-
-
-    // Cabin Body
-
-    glColor3ub(230, 179, 77);
-
-    glBegin(GL_POLYGON);
-
-        glVertex2f(0.32f, 0.58f);
-
-        glVertex2f(0.32f, 0.54f);
-
-        glVertex2f(0.30f, 0.52f);
-
-        glVertex2f(0.26f, 0.52f);
-
-        glVertex2f(0.24f, 0.54f);
-
-        glVertex2f(0.24f, 0.58f);
-
-    glEnd();
+    circleLine(0.54f, 0.44f, 0.055f);
+    circleFill(0.54f, 0.44f, 0.015f);
+
+    // 8 Hanging Gondola Cabins
+    for (int k = 0; k < 8; k++) {
+        GLfloat a = (GLfloat)(k * PI / 4.0);
+        GLfloat cx = 0.54f + 0.14f * cos(a);
+        GLfloat cy = 0.44f + 0.28f * sin(a);
+
+        // Pivot pin on rim
+        glColor3ub(95, 62, 34);
+        circleFill(cx, cy, 0.008f);
+
+        // Hanger rod
+        glColor3ub(95, 62, 34);
+        glLineWidth(1.8f);
+        glBegin(GL_LINES);
+            glVertex2f(cx, cy);
+            glVertex2f(cx, cy - 0.014f);
+            glVertex2f(cx - 0.015f, cy - 0.032f);
+            glVertex2f(cx - 0.015f, cy - 0.052f);
+            glVertex2f(cx + 0.015f, cy - 0.032f);
+            glVertex2f(cx + 0.015f, cy - 0.052f);
+        glEnd();
+        glLineWidth(1.0f);
+
+        // Alternating Roof Color
+        if (k % 2 == 0) {
+            glColor3ub(56, 128, 178);
+        } else {
+            glColor3ub(214, 78, 68);
+        }
+        glBegin(GL_TRIANGLES);
+            glVertex2f(cx, cy - 0.012f);
+            glVertex2f(cx + 0.025f, cy - 0.034f);
+            glVertex2f(cx - 0.025f, cy - 0.034f);
+        glEnd();
+
+        // Gondola Basket
+        glColor3ub(236, 184, 76);
+        glBegin(GL_POLYGON);
+            glVertex2f(cx - 0.020f, cy - 0.052f);
+            glVertex2f(cx + 0.020f, cy - 0.052f);
+            glVertex2f(cx + 0.016f, cy - 0.076f);
+            glVertex2f(cx - 0.016f, cy - 0.076f);
+        glEnd();
+        glColor3ub(145, 92, 42);
+        glBegin(GL_QUADS);
+            glVertex2f(cx - 0.021f, cy - 0.049f);
+            glVertex2f(cx + 0.021f, cy - 0.049f);
+            glVertex2f(cx + 0.021f, cy - 0.055f);
+            glVertex2f(cx - 0.021f, cy - 0.055f);
+        glEnd();
+    }
 
 
 
@@ -1458,8 +1173,8 @@ void display() {
     // VILLAGE MARKET STALL
     // ==========================================
 
-    // Back wall
-    glColor3ub(210, 164, 105);
+    // Back wall (shaded interior)
+    glColor3ub(182, 138, 88);
     glBegin(GL_QUADS);
         glVertex2f(-0.86f, -0.23f);
         glVertex2f(-0.50f, -0.23f);
@@ -1470,7 +1185,6 @@ void display() {
     // Two supporting pillars
     glColor3ub(112, 70, 42);
     glBegin(GL_QUADS);
-
         // Left pillar
         glVertex2f(-0.90f, -0.34f);
         glVertex2f(-0.86f, -0.34f);
@@ -1482,26 +1196,29 @@ void display() {
         glVertex2f(-0.46f, -0.34f);
         glVertex2f(-0.46f, -0.025f);
         glVertex2f(-0.50f, -0.025f);
-
     glEnd();
 
     // ==========================================
-    // FULL SOLID RED ROOF
+    // PITCHED RED ROOF WITH RIDGE HIGHLIGHT
     // ==========================================
-
     glColor3ub(190, 35, 30);
     glBegin(GL_POLYGON);
         glVertex2f(-0.96f, -0.025f);
-        glVertex2f(-0.70f,  0.125f);
+        glVertex2f(-0.68f,  0.125f);
         glVertex2f(-0.40f, -0.025f);
         glVertex2f(-0.44f, -0.065f);
         glVertex2f(-0.92f, -0.065f);
+    glEnd();
+    glColor3ub(220, 62, 52);
+    glBegin(GL_TRIANGLES);
+        glVertex2f(-0.96f, -0.025f);
+        glVertex2f(-0.68f,  0.125f);
+        glVertex2f(-0.68f, -0.025f);
     glEnd();
 
     // ==========================================
     // ROOF SUPPORT BEAM
     // ==========================================
-
     glColor3ub(112, 65, 38);
     glBegin(GL_QUADS);
         glVertex2f(-0.94f, -0.055f);
@@ -1513,44 +1230,49 @@ void display() {
     // ==========================================
     // SIX COLOURFUL TRIANGULAR FLAGS ON SMALL STALL
     // ==========================================
-
     glBegin(GL_TRIANGLES);
-        // Flag 1 - Yellow
         glColor3ub(255, 210, 35);
         glVertex2f(-0.88f, -0.075f); glVertex2f(-0.82f, -0.075f); glVertex2f(-0.85f, -0.125f);
-        // Flag 2 - Green
         glColor3ub(35, 190, 85);
         glVertex2f(-0.81f, -0.075f); glVertex2f(-0.75f, -0.075f); glVertex2f(-0.78f, -0.125f);
-        // Flag 3 - Blue
         glColor3ub(45, 115, 220);
         glVertex2f(-0.74f, -0.075f); glVertex2f(-0.68f, -0.075f); glVertex2f(-0.71f, -0.125f);
-        // Flag 4 - Red
         glColor3ub(235, 55, 65);
         glVertex2f(-0.67f, -0.075f); glVertex2f(-0.61f, -0.075f); glVertex2f(-0.64f, -0.125f);
-        // Flag 5 - Orange
         glColor3ub(255, 135, 35);
         glVertex2f(-0.60f, -0.075f); glVertex2f(-0.54f, -0.075f); glVertex2f(-0.57f, -0.125f);
-        // Flag 6 - Pink
         glColor3ub(245, 105, 170);
         glVertex2f(-0.53f, -0.075f); glVertex2f(-0.47f, -0.075f); glVertex2f(-0.50f, -0.125f);
     glEnd();
 
-    // Small stall owner: compact head and a different coloured rectangular body.
-    glColor3ub(255, 210, 160);
-    circleFill(-0.68f, -0.155f, 0.018f);
+    // Stall owner: round head, rounded hair, eyes, and shirt
+    glColor3ub(35, 26, 22);
+    circleFill(-0.68f, -0.149f, 0.023f);
+    glColor3ub(245, 195, 150);
+    circleFill(-0.68f, -0.156f, 0.021f);
+    glColor3ub(35, 26, 22);
+    glBegin(GL_POLYGON);
+        glVertex2f(-0.691f, -0.151f);
+        glVertex2f(-0.689f, -0.141f);
+        glVertex2f(-0.680f, -0.136f);
+        glVertex2f(-0.671f, -0.141f);
+        glVertex2f(-0.669f, -0.151f);
+        glVertex2f(-0.676f, -0.147f);
+        glVertex2f(-0.684f, -0.147f);
+    glEnd();
+    circleFill(-0.684f, -0.156f, 0.0025f);
+    circleFill(-0.676f, -0.156f, 0.0025f);
     glColor3ub(205, 65, 145);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.705f, -0.177f);
-        glVertex2f(-0.655f, -0.177f);
-        glVertex2f(-0.655f, -0.242f);
-        glVertex2f(-0.705f, -0.242f);
+    glBegin(GL_POLYGON);
+        glVertex2f(-0.704f, -0.180f);
+        glVertex2f(-0.656f, -0.180f);
+        glVertex2f(-0.652f, -0.240f);
+        glVertex2f(-0.708f, -0.240f);
     glEnd();
 
     // ==========================================
     // STALL COUNTER
     // ==========================================
-
-    // Counter front panel
     glColor3ub(105, 65, 39);
     glBegin(GL_QUADS);
         glVertex2f(-0.86f, -0.34f);
@@ -1558,9 +1280,16 @@ void display() {
         glVertex2f(-0.50f, -0.255f);
         glVertex2f(-0.86f, -0.255f);
     glEnd();
+    glColor3ub(122, 78, 48);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.845f, -0.326f);
+        glVertex2f(-0.515f, -0.326f);
+        glVertex2f(-0.515f, -0.268f);
+        glVertex2f(-0.845f, -0.268f);
+    glEnd();
 
     // Counter top
-    glColor3ub(185, 126, 72);
+    glColor3ub(195, 136, 80);
     glBegin(GL_QUADS);
         glVertex2f(-0.89f, -0.255f);
         glVertex2f(-0.47f, -0.255f);
@@ -1569,18 +1298,26 @@ void display() {
     glEnd();
 
     // ==========================================
-    // THREE POTS ON THE COUNTER
+    // THREE REALISTIC CLAY POTS ON THE COUNTER
     // ==========================================
-
-    glColor3ub(176, 91, 48);
-    circleFill(-0.80f, -0.205f, 0.025f);
-    circleFill(-0.68f, -0.205f, 0.025f);
-    circleFill(-0.56f, -0.205f, 0.025f);
-
+    glColor3ub(178, 88, 46);
+    circleFill(-0.80f, -0.205f, 0.026f);
+    circleFill(-0.68f, -0.205f, 0.026f);
+    circleFill(-0.56f, -0.205f, 0.026f);
+    glColor3ub(135, 62, 32);
+    glBegin(GL_QUADS);
+        glVertex2f(-0.808f, -0.182f); glVertex2f(-0.792f, -0.182f); glVertex2f(-0.794f, -0.172f); glVertex2f(-0.806f, -0.172f);
+        glVertex2f(-0.688f, -0.182f); glVertex2f(-0.672f, -0.182f); glVertex2f(-0.674f, -0.172f); glVertex2f(-0.686f, -0.172f);
+        glVertex2f(-0.568f, -0.182f); glVertex2f(-0.552f, -0.182f); glVertex2f(-0.554f, -0.172f); glVertex2f(-0.566f, -0.172f);
+    glEnd();
+    glColor3ub(212, 124, 78);
+    circleFill(-0.804f, -0.197f, 0.0055f);
+    circleFill(-0.684f, -0.197f, 0.0055f);
+    circleFill(-0.564f, -0.197f, 0.0055f);
     glColor3ub(103, 58, 37);
-    circleLine(-0.80f, -0.205f, 0.025f);
-    circleLine(-0.68f, -0.205f, 0.025f);
-    circleLine(-0.56f, -0.205f, 0.025f);
+    circleLine(-0.80f, -0.205f, 0.026f);
+    circleLine(-0.68f, -0.205f, 0.026f);
+    circleLine(-0.56f, -0.205f, 0.026f);
 
 
     // Left Pillar
@@ -1885,7 +1622,7 @@ void display() {
 
 
 
-    glRasterPos2f(-0.29f, 0.28f);
+    glRasterPos2f(-0.305f, 0.28f);
 
 
 
@@ -1928,158 +1665,102 @@ void display() {
     drawCarnivalHuman(0.57f, -0.265f, 0.72f, 245, 220, 20, 0);
 
     // ==============================
-    // Green Bushes Behind the Fences
+    // Green Bushes Behind the Fences (round overlapping foliage + 5-petal flowers)
     // ==============================
 
-    // LEFT BUSH - draw first so the fence stays in front
+    // LEFT BUSH
     glColor3ub(18, 112, 35);
-    circleFill(-0.96f, -0.79f, 0.105f);
-    circleFill(-0.88f, -0.73f, 0.125f);
-    circleFill(-0.78f, -0.78f, 0.105f);
+    circleFill(-0.96f, -0.78f, 0.105f);
+    circleFill(-0.89f, -0.73f, 0.125f);
+    circleFill(-0.81f, -0.74f, 0.115f);
+    circleFill(-0.74f, -0.78f, 0.100f);
 
-    glColor3ub(35, 145, 43);
+    glColor3ub(38, 150, 46);
     circleFill(-0.94f, -0.73f, 0.085f);
-    circleFill(-0.84f, -0.69f, 0.095f);
-    circleFill(-0.75f, -0.73f, 0.080f);
+    circleFill(-0.86f, -0.68f, 0.098f);
+    circleFill(-0.78f, -0.72f, 0.085f);
 
-    // RIGHT BUSH - draw first so the fence stays in front
+    glColor3ub(62, 174, 64);
+    circleFill(-0.87f, -0.66f, 0.058f);
+    circleFill(-0.79f, -0.69f, 0.048f);
+
+    // RIGHT BUSH
     glColor3ub(18, 112, 35);
-    circleFill(0.70f, -0.79f, 0.105f);
-    circleFill(0.81f, -0.73f, 0.125f);
-    circleFill(0.92f, -0.78f, 0.105f);
+    circleFill(0.73f, -0.78f, 0.100f);
+    circleFill(0.80f, -0.74f, 0.115f);
+    circleFill(0.88f, -0.73f, 0.125f);
+    circleFill(0.95f, -0.78f, 0.105f);
 
-    glColor3ub(35, 145, 43);
-    circleFill(0.73f, -0.73f, 0.080f);
-    circleFill(0.84f, -0.69f, 0.095f);
-    circleFill(0.95f, -0.73f, 0.085f);
+    glColor3ub(38, 150, 46);
+    circleFill(0.76f, -0.72f, 0.085f);
+    circleFill(0.84f, -0.68f, 0.098f);
+    circleFill(0.92f, -0.73f, 0.085f);
 
-
-    // ==============================
-    // Small Red, Yellow and White Flowers
-    // Drawn on the bushes before the fences
-    // ==============================
-
-    // LEFT BUSH FLOWERS - RED
-    glColor3ub(230, 35, 45);
-    circleFill(-0.96f, -0.68f, 0.014f);
-    circleFill(-0.84f, -0.63f, 0.014f);
-    circleFill(-0.76f, -0.68f, 0.014f);
-
-    // LEFT BUSH FLOWERS - YELLOW
-    glColor3ub(255, 220, 35);
-    circleFill(-0.91f, -0.64f, 0.014f);
-    circleFill(-0.80f, -0.69f, 0.014f);
-
-    // LEFT BUSH FLOWERS - WHITE
-    glColor3ub(255, 255, 255);
-    circleFill(-0.99f, -0.72f, 0.012f);
-    circleFill(-0.87f, -0.68f, 0.012f);
-    circleFill(-0.73f, -0.71f, 0.012f);
-
-    // RIGHT BUSH FLOWERS - RED
-    glColor3ub(230, 35, 45);
-    circleFill(0.72f, -0.68f, 0.014f);
-    circleFill(0.85f, -0.63f, 0.014f);
-    circleFill(0.94f, -0.68f, 0.014f);
-
-    // RIGHT BUSH FLOWERS - YELLOW
-    glColor3ub(255, 220, 35);
-    circleFill(0.77f, -0.64f, 0.014f);
-    circleFill(0.90f, -0.69f, 0.014f);
-
-    // RIGHT BUSH FLOWERS - WHITE
-    glColor3ub(255, 255, 255);
-    circleFill(0.69f, -0.72f, 0.012f);
-    circleFill(0.82f, -0.68f, 0.012f);
-    circleFill(0.97f, -0.71f, 0.012f);
-
+    glColor3ub(62, 174, 64);
+    circleFill(0.83f, -0.66f, 0.058f);
+    circleFill(0.91f, -0.69f, 0.048f);
 
     // ==============================
-    // Bottom Left and Bottom Right Fences
-    // 3 vertical sticks and 3 horizontal sticks
+    // 5-Petal Flowers on Both Bushes
+    // ==============================
+    const GLfloat flowerX[] = {-0.94f, -0.86f, -0.78f, -0.90f, -0.82f, 0.76f, 0.84f, 0.92f, 0.80f, 0.89f};
+    const GLfloat flowerY[] = {-0.69f, -0.63f, -0.68f, -0.64f, -0.69f, -0.68f, -0.63f, -0.69f, -0.65f, -0.69f};
+    const GLubyte flowerR[] = {235, 255, 255, 255, 235, 235, 255, 255, 255, 235};
+    const GLubyte flowerG[] = { 48, 220, 255, 115,  48,  48, 220, 255, 115,  48};
+    const GLubyte flowerB[] = { 62,  45, 255, 175,  62,  62,  45, 255, 175,  62};
+    for (int f = 0; f < 10; f++) {
+        glColor3ub(flowerR[f], flowerG[f], flowerB[f]);
+        for (int p = 0; p < 5; p++) {
+            GLfloat ang = (GLfloat)(p * 2.0 * PI / 5.0);
+            circleFill(flowerX[f] + 0.0045f * cos(ang), flowerY[f] + 0.009f * sin(ang), 0.008f);
+        }
+        glColor3ub(255, 200, 35);
+        circleFill(flowerX[f], flowerY[f], 0.0055f);
+    }
+
+    // ==============================
+    // Bottom Left and Bottom Right Pointed Picket Fences
     // ==============================
 
+    // BOTTOM LEFT FENCE
     glColor3ub(128, 70, 35);
-
-    // BOTTOM LEFT FENCE - VERTICAL STICKS
     glBegin(GL_QUADS);
-        // Vertical stick 1
-        glVertex2f(-0.98f, -0.98f);
-        glVertex2f(-0.945f, -0.98f);
-        glVertex2f(-0.945f, -0.72f);
-        glVertex2f(-0.98f, -0.72f);
-
-        // Vertical stick 2
-        glVertex2f(-0.85f, -0.98f);
-        glVertex2f(-0.815f, -0.98f);
-        glVertex2f(-0.815f, -0.72f);
-        glVertex2f(-0.85f, -0.72f);
-
-        // Vertical stick 3
-        glVertex2f(-0.72f, -0.98f);
-        glVertex2f(-0.685f, -0.98f);
-        glVertex2f(-0.685f, -0.72f);
-        glVertex2f(-0.72f, -0.72f);
-
-        // Horizontal stick 1 - top
-        glVertex2f(-1.00f, -0.77f);
-        glVertex2f(-0.67f, -0.77f);
-        glVertex2f(-0.67f, -0.735f);
-        glVertex2f(-1.00f, -0.735f);
-
-        // Horizontal stick 2 - middle
-        glVertex2f(-1.00f, -0.87f);
-        glVertex2f(-0.67f, -0.87f);
-        glVertex2f(-0.67f, -0.835f);
-        glVertex2f(-1.00f, -0.835f);
-
-        // Horizontal stick 3 - bottom
-        glVertex2f(-1.00f, -0.97f);
-        glVertex2f(-0.67f, -0.97f);
-        glVertex2f(-0.67f, -0.935f);
-        glVertex2f(-1.00f, -0.935f);
+        // Horizontal rails
+        glVertex2f(-1.00f, -0.79f); glVertex2f(-0.67f, -0.79f); glVertex2f(-0.67f, -0.755f); glVertex2f(-1.00f, -0.755f);
+        glVertex2f(-1.00f, -0.89f); glVertex2f(-0.67f, -0.89f); glVertex2f(-0.67f, -0.855f); glVertex2f(-1.00f, -0.855f);
+        glVertex2f(-1.00f, -0.98f); glVertex2f(-0.67f, -0.98f); glVertex2f(-0.67f, -0.945f); glVertex2f(-1.00f, -0.945f);
+        // Vertical pickets
+        glVertex2f(-0.98f, -0.99f); glVertex2f(-0.945f, -0.99f); glVertex2f(-0.945f, -0.72f); glVertex2f(-0.98f, -0.72f);
+        glVertex2f(-0.85f, -0.99f); glVertex2f(-0.815f, -0.99f); glVertex2f(-0.815f, -0.72f); glVertex2f(-0.85f, -0.72f);
+        glVertex2f(-0.72f, -0.99f); glVertex2f(-0.685f, -0.99f); glVertex2f(-0.685f, -0.72f); glVertex2f(-0.72f, -0.72f);
+    glEnd();
+    glColor3ub(148, 86, 46);
+    glBegin(GL_TRIANGLES);
+        glVertex2f(-0.98f, -0.72f); glVertex2f(-0.945f, -0.72f); glVertex2f(-0.9625f, -0.685f);
+        glVertex2f(-0.85f, -0.72f); glVertex2f(-0.815f, -0.72f); glVertex2f(-0.8325f, -0.685f);
+        glVertex2f(-0.72f, -0.72f); glVertex2f(-0.685f, -0.72f); glVertex2f(-0.7025f, -0.685f);
     glEnd();
 
-    // BOTTOM RIGHT FENCE - VERTICAL STICKS
+    // BOTTOM RIGHT FENCE
+    glColor3ub(128, 70, 35);
     glBegin(GL_QUADS);
-        // Vertical stick 1
-        glVertex2f(0.67f, -0.98f);
-        glVertex2f(0.705f, -0.98f);
-        glVertex2f(0.705f, -0.72f);
-        glVertex2f(0.67f, -0.72f);
-
-        // Vertical stick 2
-        glVertex2f(0.815f, -0.98f);
-        glVertex2f(0.85f, -0.98f);
-        glVertex2f(0.85f, -0.72f);
-        glVertex2f(0.815f, -0.72f);
-
-        // Vertical stick 3
-        glVertex2f(0.945f, -0.98f);
-        glVertex2f(0.98f, -0.98f);
-        glVertex2f(0.98f, -0.72f);
-        glVertex2f(0.945f, -0.72f);
-
-        // Horizontal stick 1 - top
-        glVertex2f(0.66f, -0.77f);
-        glVertex2f(1.00f, -0.77f);
-        glVertex2f(1.00f, -0.735f);
-        glVertex2f(0.66f, -0.735f);
-
-        // Horizontal stick 2 - middle
-        glVertex2f(0.66f, -0.87f);
-        glVertex2f(1.00f, -0.87f);
-        glVertex2f(1.00f, -0.835f);
-        glVertex2f(0.66f, -0.835f);
-
-        // Horizontal stick 3 - bottom
-        glVertex2f(0.66f, -0.97f);
-        glVertex2f(1.00f, -0.97f);
-        glVertex2f(1.00f, -0.935f);
-        glVertex2f(0.66f, -0.935f);
+        // Horizontal rails
+        glVertex2f(0.66f, -0.79f); glVertex2f(1.00f, -0.79f); glVertex2f(1.00f, -0.755f); glVertex2f(0.66f, -0.755f);
+        glVertex2f(0.66f, -0.89f); glVertex2f(1.00f, -0.89f); glVertex2f(1.00f, -0.855f); glVertex2f(0.66f, -0.855f);
+        glVertex2f(0.66f, -0.98f); glVertex2f(1.00f, -0.98f); glVertex2f(1.00f, -0.945f); glVertex2f(0.66f, -0.945f);
+        // Vertical pickets
+        glVertex2f(0.67f, -0.99f); glVertex2f(0.705f, -0.99f); glVertex2f(0.705f, -0.72f); glVertex2f(0.67f, -0.72f);
+        glVertex2f(0.815f, -0.99f); glVertex2f(0.85f, -0.99f); glVertex2f(0.85f, -0.72f); glVertex2f(0.815f, -0.72f);
+        glVertex2f(0.945f, -0.99f); glVertex2f(0.98f, -0.99f); glVertex2f(0.98f, -0.72f); glVertex2f(0.945f, -0.72f);
+    glEnd();
+    glColor3ub(148, 86, 46);
+    glBegin(GL_TRIANGLES);
+        glVertex2f(0.67f, -0.72f); glVertex2f(0.705f, -0.72f); glVertex2f(0.6875f, -0.685f);
+        glVertex2f(0.815f, -0.72f); glVertex2f(0.85f, -0.72f); glVertex2f(0.8325f, -0.685f);
+        glVertex2f(0.945f, -0.72f); glVertex2f(0.98f, -0.72f); glVertex2f(0.9625f, -0.685f);
     glEnd();
 
-   glFlush();
+   glutSwapBuffers();
 
 }
 
@@ -2093,11 +1774,27 @@ int main(int argc, char** argv) {
 
    glutInit(&argc, argv);
 
+   glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_MULTISAMPLE);
+
    glutInitWindowSize(1200, 600);
 
    glutInitWindowPosition(50, 50);
 
    glutCreateWindow("Computer Graphics Project - Village Carnival");
+
+   glEnable(GL_BLEND);
+
+   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+   glEnable(GL_LINE_SMOOTH);
+
+   glHint(GL_LINE_SMOOTH_HINT, GL_NICEST);
+
+   glEnable(GL_POINT_SMOOTH);
+
+   glHint(GL_POINT_SMOOTH_HINT, GL_NICEST);
+
+   glShadeModel(GL_SMOOTH);
 
    glutDisplayFunc(display);
 
