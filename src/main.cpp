@@ -1,2263 +1,2115 @@
-#include<cstdio>
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <glad/glad.h>
+#include <GL/freeglut.h>
 
-#include <GL/gl.h>
+#define PI 3.14159265358979323846f
 
-#include <GL/glut.h>
+// ============================================================================
+// 1. 3D MATH LIBRARY (Vec3, Mat4)
+// ============================================================================
+struct Vec3 {
+    float x, y, z;
+    Vec3(float x_ = 0.0f, float y_ = 0.0f, float z_ = 0.0f) : x(x_), y(y_), z(z_) {}
+    Vec3 operator+(const Vec3& o) const { return Vec3(x + o.x, y + o.y, z + o.z); }
+    Vec3 operator-(const Vec3& o) const { return Vec3(x - o.x, y - o.y, z - o.z); }
+    Vec3 operator*(float s) const { return Vec3(x * s, y * s, z * s); }
+};
 
-#include <math.h>
+inline float dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline Vec3 cross(const Vec3& a, const Vec3& b) {
+    return Vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+}
+inline Vec3 normalize(const Vec3& v) {
+    float l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    return (l > 1e-6f) ? Vec3(v.x / l, v.y / l, v.z / l) : Vec3(0.0f, 1.0f, 0.0f);
+}
+inline float clampf(float v, float lo, float hi) { return std::max(lo, std::min(hi, v)); }
+inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+inline Vec3 lerp3(const Vec3& a, const Vec3& b, float t) { return a * (1.0f - t) + b * t; }
+inline float randf(float lo, float hi) { return lo + (hi - lo) * (static_cast<float>(std::rand()) / RAND_MAX); }
 
-
-
-#define PI 3.14159265358979323846
-
-// Animation and environment state
-bool isNight = false;
-bool isRaining = false;
-GLfloat nightFactor = 0.0f;
-GLfloat rainFactor = 0.0f;
-GLfloat rainOffset = 0.0f;
-
-GLfloat human1X = -0.27f, human1Dir =  1.0f;
-GLfloat human2X =  0.12f, human2Dir = -1.0f;
-GLfloat human3X =  0.57f, human3Dir =  1.0f;
-GLfloat walkPhase = 0.0f;
-
-GLfloat wheelAngle = 0.0f;
-int wheelSpeed = 1; // Ferris wheel speed multiplier: -3x to +3x
-
-
-
-// Outlined Circle
-
-void circleLine(GLfloat x, GLfloat y, GLfloat radius)
-
-{
-
-    int i;
-
-    int lineAmount = 180;
-
-    GLfloat twicePi = 2.0f * PI;
-
-
-
-    glBegin(GL_LINE_LOOP);
-
-
-
-    for(i = 0; i < lineAmount; i++)
-
-    {
-
-        glVertex2f(
-
-            x + (0.5f * radius * cos(i * twicePi / lineAmount)),
-
-            y + (radius * sin(i * twicePi / lineAmount))
-
-        );
-
+struct Mat4 {
+    float m[16];
+    static Mat4 identity() {
+        Mat4 r{};
+        r.m[0] = r.m[5] = r.m[10] = r.m[15] = 1.0f;
+        return r;
     }
+    Mat4 operator*(const Mat4& b) const {
+        Mat4 r{};
+        for (int c = 0; c < 4; ++c) {
+            for (int row = 0; row < 4; ++row) {
+                r.m[c * 4 + row] =
+                    m[0 * 4 + row] * b.m[c * 4 + 0] +
+                    m[1 * 4 + row] * b.m[c * 4 + 1] +
+                    m[2 * 4 + row] * b.m[c * 4 + 2] +
+                    m[3 * 4 + row] * b.m[c * 4 + 3];
+            }
+        }
+        return r;
+    }
+    static Mat4 translate(float x, float y, float z) {
+        Mat4 r = identity();
+        r.m[12] = x; r.m[13] = y; r.m[14] = z;
+        return r;
+    }
+    static Mat4 scale(float x, float y, float z) {
+        Mat4 r{};
+        r.m[0] = x; r.m[5] = y; r.m[10] = z; r.m[15] = 1.0f;
+        return r;
+    }
+    static Mat4 rotateX(float rad) {
+        Mat4 r = identity();
+        float c = std::cos(rad), s = std::sin(rad);
+        r.m[5] = c; r.m[6] = s; r.m[9] = -s; r.m[10] = c;
+        return r;
+    }
+    static Mat4 rotateY(float rad) {
+        Mat4 r = identity();
+        float c = std::cos(rad), s = std::sin(rad);
+        r.m[0] = c; r.m[2] = -s; r.m[8] = s; r.m[10] = c;
+        return r;
+    }
+    static Mat4 rotateZ(float rad) {
+        Mat4 r = identity();
+        float c = std::cos(rad), s = std::sin(rad);
+        r.m[0] = c; r.m[1] = s; r.m[4] = -s; r.m[5] = c;
+        return r;
+    }
+    static Mat4 perspective(float fovRad, float aspect, float nearP, float farP) {
+        Mat4 r{};
+        float f = 1.0f / std::tan(fovRad * 0.5f);
+        r.m[0] = f / aspect;
+        r.m[5] = f;
+        r.m[10] = (farP + nearP) / (nearP - farP);
+        r.m[11] = -1.0f;
+        r.m[14] = (2.0f * farP * nearP) / (nearP - farP);
+        return r;
+    }
+    static Mat4 ortho(float l, float r_, float b, float t, float n, float f) {
+        Mat4 r = identity();
+        r.m[0] = 2.0f / (r_ - l);
+        r.m[5] = 2.0f / (t - b);
+        r.m[10] = -2.0f / (f - n);
+        r.m[12] = -(r_ + l) / (r_ - l);
+        r.m[13] = -(t + b) / (t - b);
+        r.m[14] = -(f + n) / (f - n);
+        return r;
+    }
+    static Mat4 lookAt(const Vec3& eye, const Vec3& center, const Vec3& up) {
+        Vec3 f = normalize(center - eye);
+        Vec3 s = normalize(cross(f, up));
+        Vec3 u = cross(s, f);
+        Mat4 r = identity();
+        r.m[0] = s.x; r.m[4] = s.y; r.m[8]  = s.z;
+        r.m[1] = u.x; r.m[5] = u.y; r.m[9]  = u.z;
+        r.m[2] = -f.x; r.m[6] = -f.y; r.m[10] = -f.z;
+        r.m[12] = -dot(s, eye);
+        r.m[13] = -dot(u, eye);
+        r.m[14] =  dot(f, eye);
+        return r;
+    }
+};
 
+// ============================================================================
+// 2. GLSL SHADERS (Shadow Depth, Phong+Shadow+Textured Scene, Sky, Particles, HUD)
+// ============================================================================
+const char* SHADOW_VS = R"(
+#version 330 core
+layout (location = 0) in vec3 aPos;
+uniform mat4 uLightSpace;
+uniform mat4 uModel;
+void main() {
+    gl_Position = uLightSpace * uModel * vec4(aPos, 1.0);
+}
+)";
 
+const char* SHADOW_FS = R"(
+#version 330 core
+void main() {}
+)";
 
-    glEnd();
+const char* SCENE_VS = R"(
+#version 330 core
+layout (location = 0) in vec3 aPos;
+layout (location = 1) in vec3 aNormal;
+layout (location = 2) in vec2 aTex;
 
+out vec3 vFragPos;
+out vec3 vNormal;
+out vec2 vTex;
+out vec4 vLightSpacePos;
+
+uniform mat4 uModel;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform mat4 uLightSpace;
+uniform vec2 uTexScale;
+uniform vec2 uTexOffset;
+
+void main() {
+    vec4 worldPos = uModel * vec4(aPos, 1.0);
+    vFragPos = worldPos.xyz;
+    vNormal = normalize(mat3(transpose(inverse(uModel))) * aNormal);
+    vTex = aTex * uTexScale + uTexOffset;
+    vLightSpacePos = uLightSpace * worldPos;
+    gl_Position = uProj * uView * worldPos;
+}
+)";
+
+const char* SCENE_FS = R"(
+#version 330 core
+in vec3 vFragPos;
+in vec3 vNormal;
+in vec2 vTex;
+in vec4 vLightSpacePos;
+
+out vec4 FragColor;
+
+uniform sampler2D uDiffuseTex;
+uniform sampler2D uShadowMap;
+uniform int uUseTexture;
+uniform vec3 uColorTint;
+uniform float uAlpha;
+uniform float uSpecularStr;
+uniform float uShininess;
+uniform vec3 uEmissive;
+
+uniform vec3 uViewPos;
+uniform vec3 uDirLightDir;
+uniform vec3 uDirLightColor;
+uniform vec3 uAmbientColor;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform float uShadowStrength;
+
+#define MAX_PLIGHTS 16
+uniform int uNumPLights;
+uniform vec3 uPLightPos[MAX_PLIGHTS];
+uniform vec3 uPLightColor[MAX_PLIGHTS];
+uniform float uPLightRadius[MAX_PLIGHTS];
+
+float calcShadow(vec4 lightSpacePos, vec3 N, vec3 L) {
+    vec3 proj = lightSpacePos.xyz / lightSpacePos.w;
+    proj = proj * 0.5 + 0.5;
+    if (proj.z > 1.0 || proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0)
+        return 0.0;
+    float bias = max(0.0025 * (1.0 - dot(N, L)), 0.0006);
+    float shadow = 0.0;
+    vec2 texelSize = 1.0 / vec2(textureSize(uShadowMap, 0));
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            float pcfDepth = texture(uShadowMap, proj.xy + vec2(x, y) * texelSize).r;
+            shadow += (proj.z - bias > pcfDepth) ? 1.0 : 0.0;
+        }
+    }
+    return (shadow / 9.0) * uShadowStrength;
 }
 
+void main() {
+    vec4 texCol = (uUseTexture == 1) ? texture(uDiffuseTex, vTex) : vec4(1.0);
+    vec3 albedo = texCol.rgb * uColorTint;
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(uViewPos - vFragPos);
 
+    // Directional Sun/Moon Blinn-Phong
+    vec3 L = normalize(-uDirLightDir);
+    float diff = max(dot(N, L), 0.0);
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(N, H), 0.0), uShininess) * uSpecularStr;
 
-// Filled Circle
+    float shadow = calcShadow(vLightSpacePos, N, L);
+    vec3 lighting = uAmbientColor * albedo + (1.0 - shadow) * uDirLightColor * (diff * albedo + spec);
 
-void circleFill(GLfloat x, GLfloat y, GLfloat radius)
-
-{
-
-    int i;
-
-    int triangleAmount = 180;
-
-    GLfloat twicePi = 2.0f * PI;
-
-
-
-    glBegin(GL_TRIANGLE_FAN);
-
-
-
-    glVertex2f(x, y);
-
-
-
-    for(i = 0; i <= triangleAmount; i++)
-
-    {
-
-        glVertex2f(
-
-            x + (0.5f * radius * cos(i * twicePi / triangleAmount)),
-
-            y + (radius * sin(i * twicePi / triangleAmount))
-
-        );
-
+    // Dynamic Point Lights (Carnival Bulbs, Lamp Posts, Firework Flashes)
+    for (int i = 0; i < uNumPLights; ++i) {
+        vec3 toL = uPLightPos[i] - vFragPos;
+        float dist = length(toL);
+        if (dist < uPLightRadius[i]) {
+            vec3 pL = toL / max(dist, 0.001);
+            float att = 1.0 - (dist / uPLightRadius[i]);
+            att = att * att;
+            float pDiff = max(dot(N, pL), 0.0);
+            vec3 pH = normalize(pL + V);
+            float pSpec = pow(max(dot(N, pH), 0.0), uShininess) * uSpecularStr;
+            lighting += att * uPLightColor[i] * (pDiff * albedo + pSpec);
+        }
     }
 
+    lighting += uEmissive;
 
+    // Distance atmospheric fog
+    float viewDist = length(uViewPos - vFragPos);
+    float fogFactor = exp(-pow(viewDist * uFogDensity, 2.0));
+    fogFactor = clamp(fogFactor, 0.0, 1.0);
+    vec3 finalRGB = mix(uFogColor, lighting, fogFactor);
 
-    glEnd();
+    FragColor = vec4(finalRGB, uAlpha * texCol.a);
+}
+)";
 
+const char* SKY_VS = R"(
+#version 330 core
+layout (location = 0) in vec2 aPos;
+out vec2 vUV;
+void main() {
+    vUV = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.999, 1.0);
+}
+)";
+
+const char* SKY_FS = R"(
+#version 330 core
+in vec2 vUV;
+out vec4 FragColor;
+
+uniform vec3 uSkyTop;
+uniform vec3 uSkyHorizon;
+uniform vec2 uCelestialUV;
+uniform vec3 uCelestialColor;
+uniform float uCelestialAlpha;
+uniform float uIsMoon;
+uniform float uTime;
+uniform float uNightFactor;
+uniform float uRainFactor;
+uniform float uAspect;
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
 }
 
+void main() {
+    float h = clamp(vUV.y, 0.0, 1.0);
+    vec3 col = mix(uSkyHorizon, uSkyTop, pow(h, 0.72));
 
-
-
-// Draws a carnival visitor using the user's original Human 1 proportions.
-// dx moves the person horizontally; scale changes the overall size.
-void drawCarnivalHuman(GLfloat dx, GLfloat dy, GLfloat scale,
-                       GLubyte shirtR, GLubyte shirtG, GLubyte shirtB,
-                       int style)
-{
-    glPushMatrix();
-    glTranslatef(dx, dy, 0.0f);
-    glScalef(scale, scale, 1.0f);
-
-    bool wearRaincoat = (style == 2 && rainFactor > 0.15f);
-    bool holdUmbrella = (style != 2 && rainFactor > 0.10f);
-
-    // Ground shadow
-    glPushMatrix();
-        glTranslatef(-0.300f, -0.665f, 0.0f);
-        glScalef(2.4f, 0.40f, 1.0f);
-        glColor4ub(170, 120, 70, 95);
-        circleFill(0.0f, 0.0f, 0.042f);
-    glPopMatrix();
-
-    // Kid's raincoat hood (behind head)
-    if (wearRaincoat) {
-        glColor3ub(248, 188, 16);
-        circleFill(-0.300f, -0.190f, 0.055f);
-        glColor3ub(218, 152, 8);
-        circleLine(-0.300f, -0.190f, 0.055f);
-    }
-
-    // Woman's tied-back hair bun (drawn behind head)
-    if (style == 1) {
-        glColor3ub(28, 22, 20);
-        circleFill(-0.326f, -0.172f, 0.022f);
-        glColor3ub(225, 65, 95);
-        glLineWidth(2.0f);
-        glBegin(GL_LINES);
-            glVertex2f(-0.317f, -0.160f);
-            glVertex2f(-0.317f, -0.184f);
-        glEnd();
-        glLineWidth(1.0f);
-    }
-
-    // Ears (tucked inside hood when kid wears raincoat)
-    if (!wearRaincoat) {
-        glColor3ub(224, 168, 124);
-        circleFill(-0.322f, -0.198f, 0.0085f);
-        circleFill(-0.278f, -0.198f, 0.0085f);
-    }
-
-    // Head
-    glColor3ub(235, 180, 136);
-    circleFill(-0.300f, -0.195f, 0.044f);
-
-    // Natural hair cap
-    glColor3ub(28, 22, 20);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.323f, -0.185f);
-        glVertex2f(-0.321f, -0.162f);
-        glVertex2f(-0.311f, -0.150f);
-        glVertex2f(-0.289f, -0.150f);
-        glVertex2f(-0.279f, -0.162f);
-        glVertex2f(-0.277f, -0.185f);
-        glVertex2f(-0.286f, -0.174f);
-        glVertex2f(-0.300f, -0.171f);
-        glVertex2f(-0.314f, -0.174f);
-    glEnd();
-
-    // Kid's hood side rim framing the face
-    if (wearRaincoat) {
-        glColor3ub(252, 198, 24);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.327f, -0.236f); glVertex2f(-0.319f, -0.236f); glVertex2f(-0.319f, -0.158f); glVertex2f(-0.327f, -0.158f);
-            glVertex2f(-0.281f, -0.236f); glVertex2f(-0.273f, -0.236f); glVertex2f(-0.273f, -0.158f); glVertex2f(-0.281f, -0.158f);
-        glEnd();
-    }
-
-    // Eyes, eyebrows, subtle smile
-    glColor3ub(30, 24, 22);
-    circleFill(-0.308f, -0.193f, 0.0045f);
-    circleFill(-0.292f, -0.193f, 0.0045f);
-    glLineWidth(1.5f);
-    glBegin(GL_LINES);
-        glVertex2f(-0.313f, -0.184f); glVertex2f(-0.304f, -0.183f);
-        glVertex2f(-0.296f, -0.183f); glVertex2f(-0.287f, -0.184f);
-    glEnd();
-    glColor3ub(165, 82, 72);
-    glBegin(GL_LINE_STRIP);
-        glVertex2f(-0.306f, -0.213f);
-        glVertex2f(-0.300f, -0.217f);
-        glVertex2f(-0.294f, -0.213f);
-    glEnd();
-    glLineWidth(1.0f);
-
-    // Neck with subtle chin shadow
-    glColor3ub(218, 162, 118);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.308f, -0.234f);
-        glVertex2f(-0.292f, -0.234f);
-        glVertex2f(-0.292f, -0.262f);
-        glVertex2f(-0.308f, -0.262f);
-    glEnd();
-
-    // Shirt / upper body (or longer flared raincoat for kid)
-    if (wearRaincoat) {
-        glColor3ub(252, 196, 22);
-        glBegin(GL_POLYGON);
-            glVertex2f(-0.312f, -0.252f);
-            glVertex2f(-0.288f, -0.252f);
-            glVertex2f(-0.260f, -0.274f);
-            glVertex2f(-0.254f, -0.495f);
-            glVertex2f(-0.346f, -0.495f);
-            glVertex2f(-0.340f, -0.274f);
-        glEnd();
-        // Raincoat collar & front storm flap
-        glColor3ub(228, 158, 12);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.304f, -0.256f);
-            glVertex2f(-0.296f, -0.256f);
-            glVertex2f(-0.296f, -0.495f);
-            glVertex2f(-0.304f, -0.495f);
-        glEnd();
-        glColor3ub(214, 142, 10);
-        glLineWidth(1.5f);
-        glBegin(GL_LINES);
-            glVertex2f(-0.346f, -0.492f); glVertex2f(-0.254f, -0.492f);
-        glEnd();
-        glLineWidth(1.0f);
-    } else {
-        glColor3ub(shirtR, shirtG, shirtB);
-        glBegin(GL_POLYGON);
-            glVertex2f(-0.309f, -0.256f);
-            glVertex2f(-0.291f, -0.256f);
-            glVertex2f(-0.262f, -0.274f);
-            glVertex2f(-0.271f, -0.442f);
-            glVertex2f(-0.329f, -0.442f);
-            glVertex2f(-0.338f, -0.274f);
-        glEnd();
-    }
-
-    // Sleeves matching shirt (or full-length raincoat sleeves)
-    if (wearRaincoat) {
-        glColor3ub(252, 196, 22);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.340f, -0.274f);
-            glVertex2f(-0.330f, -0.304f);
-            glVertex2f(-0.344f, -0.432f);
-            glVertex2f(-0.358f, -0.428f);
-
-            glVertex2f(-0.260f, -0.274f);
-            glVertex2f(-0.242f, -0.428f);
-            glVertex2f(-0.256f, -0.432f);
-            glVertex2f(-0.270f, -0.304f);
-        glEnd();
-    } else {
-        glColor3ub(shirtR, shirtG, shirtB);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.338f, -0.274f);
-            glVertex2f(-0.329f, -0.304f);
-            glVertex2f(-0.337f, -0.352f);
-            glVertex2f(-0.353f, -0.344f);
-
-            glVertex2f(-0.262f, -0.274f);
-            glVertex2f(-0.247f, -0.344f);
-            glVertex2f(-0.263f, -0.352f);
-            glVertex2f(-0.271f, -0.304f);
-        glEnd();
-    }
-
-    // Collar / neckline (when not in raincoat)
-    if (!wearRaincoat) {
-        glColor3ub(248, 236, 215);
-        glBegin(GL_TRIANGLES);
-            glVertex2f(-0.310f, -0.256f);
-            glVertex2f(-0.290f, -0.256f);
-            glVertex2f(-0.300f, -0.280f);
-        glEnd();
-    }
-
-    // Forearms and hands
-    glColor3ub(235, 180, 136);
-    if (!wearRaincoat) {
-        glBegin(GL_QUADS);
-            glVertex2f(-0.351f, -0.346f);
-            glVertex2f(-0.339f, -0.350f);
-            glVertex2f(-0.345f, -0.436f);
-            glVertex2f(-0.357f, -0.434f);
-        glEnd();
-    }
-    circleFill(-0.351f, -0.439f, 0.013f);
-
-    if (holdUmbrella) {
-        // Right forearm raised slightly to hold umbrella handle
-        glBegin(GL_QUADS);
-            glVertex2f(-0.261f, -0.350f);
-            glVertex2f(-0.249f, -0.346f);
-            glVertex2f(-0.236f, -0.376f);
-            glVertex2f(-0.248f, -0.382f);
-        glEnd();
-        circleFill(-0.242f, -0.378f, 0.013f);
-    } else {
-        if (!wearRaincoat) {
-            glBegin(GL_QUADS);
-                glVertex2f(-0.261f, -0.350f);
-                glVertex2f(-0.249f, -0.346f);
-                glVertex2f(-0.243f, -0.434f);
-                glVertex2f(-0.255f, -0.436f);
-            glEnd();
+    // Twinkling stars at night
+    if (uNightFactor > 0.02 && h > 0.28) {
+        vec2 grid = vUV * vec2(95.0, 52.0);
+        vec2 id = floor(grid);
+        vec2 gv = fract(grid) - 0.5;
+        float rnd = hash21(id);
+        if (rnd > 0.93) {
+            float d = length(gv);
+            float twinkle = 0.55 + 0.45 * sin(uTime * 3.0 + rnd * 60.0);
+            float star = smoothstep(0.16, 0.01, d) * twinkle * smoothstep(0.28, 0.55, h);
+            col += vec3(0.90, 0.94, 1.0) * star * uNightFactor * (1.0 - 0.75 * uRainFactor);
         }
-        circleFill(-0.249f, -0.439f, 0.013f);
     }
 
-    if (style == 1) {
-        // Long colourful sari skirt with draped pallu and gold border
-        glColor3ub(145, 28, 190);
-        glBegin(GL_POLYGON);
-            glVertex2f(-0.329f, -0.438f);
-            glVertex2f(-0.271f, -0.438f);
-            glVertex2f(-0.248f, -0.655f);
-            glVertex2f(-0.352f, -0.655f);
-        glEnd();
-        // Draped diagonal sari pallu across torso
-        glColor3ub(168, 42, 212);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.329f, -0.438f);
-            glVertex2f(-0.304f, -0.438f);
-            glVertex2f(-0.262f, -0.274f);
-            glVertex2f(-0.278f, -0.270f);
-        glEnd();
-        // Gold borders on pallu & sari hem
-        glColor3ub(248, 198, 42);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.352f, -0.642f);
-            glVertex2f(-0.248f, -0.642f);
-            glVertex2f(-0.248f, -0.655f);
-            glVertex2f(-0.352f, -0.655f);
-        glEnd();
-        glLineWidth(2.5f);
-        glBegin(GL_LINES);
-            glVertex2f(-0.326f, -0.436f);
-            glVertex2f(-0.277f, -0.271f);
-        glEnd();
-        glLineWidth(1.0f);
-        // Feet visible below the sari
-        glColor3ub(55, 36, 28);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.334f, -0.655f);
-            glVertex2f(-0.312f, -0.655f);
-            glVertex2f(-0.309f, -0.672f);
-            glVertex2f(-0.337f, -0.672f);
+    // Sun or Moon disk + atmospheric glow
+    if (uCelestialAlpha > 0.01) {
+        vec2 diff = (vUV - uCelestialUV) * vec2(uAspect, 1.0);
+        float d = length(diff);
+        float halo = exp(-d * 10.0) * 0.42;
+        float disk = smoothstep(0.052, 0.044, d);
+        vec3 diskCol = uCelestialColor;
+        if (uIsMoon > 0.5 && disk > 0.01) {
+            float crater = smoothstep(0.016, 0.011, length(diff - vec2(0.014, 0.010))) * 0.16
+                         + smoothstep(0.012, 0.008, length(diff - vec2(-0.015, -0.012))) * 0.14;
+            diskCol *= (1.0 - crater);
+        }
+        col += uCelestialColor * halo * uCelestialAlpha;
+        col = mix(col, diskCol, disk * uCelestialAlpha);
+    }
 
-            glVertex2f(-0.288f, -0.655f);
-            glVertex2f(-0.266f, -0.655f);
-            glVertex2f(-0.263f, -0.672f);
-            glVertex2f(-0.291f, -0.672f);
-        glEnd();
+    FragColor = vec4(col, 1.0);
+}
+)";
+
+const char* PARTICLE_VS = R"(
+#version 330 core
+layout (location = 0) in vec3 aPos;
+layout (location = 1) in vec4 aColor;
+layout (location = 2) in float aSize;
+
+out vec4 vColor;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform float uScreenH;
+
+void main() {
+    vColor = aColor;
+    vec4 viewPos = uView * vec4(aPos, 1.0);
+    gl_Position = uProj * viewPos;
+    float dist = max(-viewPos.z, 0.5);
+    gl_PointSize = clamp(aSize * uScreenH / dist, 1.5, 42.0);
+}
+)";
+
+const char* PARTICLE_FS = R"(
+#version 330 core
+in vec4 vColor;
+out vec4 FragColor;
+uniform int uMode; // 0 = soft glow dot, 1 = water/rain streak
+
+void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    float r2 = dot(p, p);
+    if (r2 > 1.0) discard;
+    float alpha = (uMode == 0) ? pow(1.0 - r2, 1.8) : (1.0 - r2);
+    FragColor = vec4(vColor.rgb, vColor.a * alpha);
+}
+)";
+
+const char* LINE_VS = R"(
+#version 330 core
+layout (location = 0) in vec3 aPos;
+layout (location = 1) in vec4 aColor;
+out vec4 vColor;
+uniform mat4 uView;
+uniform mat4 uProj;
+void main() {
+    vColor = aColor;
+    gl_Position = uProj * uView * vec4(aPos, 1.0);
+}
+)";
+
+const char* LINE_FS = R"(
+#version 330 core
+in vec4 vColor;
+out vec4 FragColor;
+void main() {
+    FragColor = vColor;
+}
+)";
+
+const char* HUD_VS = R"(
+#version 330 core
+layout (location = 0) in vec2 aPos;
+layout (location = 1) in vec2 aUV;
+out vec2 vUV;
+uniform vec4 uRect; // x, y, w, h in NDC
+void main() {
+    vUV = aUV;
+    vec2 p = uRect.xy + aPos * uRect.zw;
+    gl_Position = vec4(p, 0.0, 1.0);
+}
+)";
+
+const char* HUD_FS = R"(
+#version 330 core
+in vec2 vUV;
+out vec4 FragColor;
+uniform sampler2D uTex;
+uniform int uUseTex;
+uniform vec4 uColor;
+void main() {
+    if (uUseTex == 1) {
+        vec4 t = texture(uTex, vUV);
+        FragColor = t * uColor;
     } else {
-        if (!wearRaincoat) {
-            // Belt
-            glColor3ub(48, 32, 22);
-            glBegin(GL_QUADS);
-                glVertex2f(-0.329f, -0.434f);
-                glVertex2f(-0.271f, -0.434f);
-                glVertex2f(-0.271f, -0.446f);
-                glVertex2f(-0.329f, -0.446f);
-            glEnd();
-        }
-
-        // Two proportional trouser legs
-        glColor3ub(40, 62, 118);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.328f, -0.446f);
-            glVertex2f(-0.302f, -0.446f);
-            glVertex2f(-0.306f, -0.635f);
-            glVertex2f(-0.332f, -0.635f);
-
-            glVertex2f(-0.298f, -0.446f);
-            glVertex2f(-0.272f, -0.446f);
-            glVertex2f(-0.268f, -0.635f);
-            glVertex2f(-0.294f, -0.635f);
-        glEnd();
-
-        // Shoes (or yellow rain boots for kid when raining)
-        if (wearRaincoat) {
-            glColor3ub(235, 170, 18);
-            glBegin(GL_QUADS);
-                glVertex2f(-0.334f, -0.598f); glVertex2f(-0.304f, -0.598f); glVertex2f(-0.304f, -0.658f); glVertex2f(-0.340f, -0.658f);
-                glVertex2f(-0.296f, -0.598f); glVertex2f(-0.266f, -0.598f); glVertex2f(-0.260f, -0.658f); glVertex2f(-0.296f, -0.658f);
-            glEnd();
-        } else {
-            glColor3ub(35, 27, 23);
-            glBegin(GL_QUADS);
-                glVertex2f(-0.336f, -0.635f);
-                glVertex2f(-0.305f, -0.635f);
-                glVertex2f(-0.305f, -0.658f);
-                glVertex2f(-0.340f, -0.658f);
-
-                glVertex2f(-0.295f, -0.635f);
-                glVertex2f(-0.264f, -0.635f);
-                glVertex2f(-0.260f, -0.658f);
-                glVertex2f(-0.295f, -0.658f);
-            glEnd();
-        }
-
-        // Shirt / raincoat buttons
-        glColor3ub(wearRaincoat ? 205 : 245, wearRaincoat ? 130 : 225, wearRaincoat ? 10 : 180);
-        circleFill(-0.300f, -0.308f, 0.0045f);
-        circleFill(-0.300f, -0.342f, 0.0045f);
-        circleFill(-0.300f, -0.376f, 0.0045f);
+        FragColor = uColor;
     }
+}
+)";
 
-    // Umbrella carried by adult visitors during rain
-    if (holdUmbrella) {
-        GLfloat umbOpen = (rainFactor - 0.10f) / 0.90f;
-        if (umbOpen > 1.0f) umbOpen = 1.0f;
-        GLfloat umbRx = 0.095f * umbOpen;
-        GLfloat umbRy = 0.062f * umbOpen;
-        GLfloat topX = -0.285f;
-        GLfloat topY = -0.052f;
-        GLfloat rimY = -0.102f;
+// ============================================================================
+// 3. MESH & SHADER HELPERS
+// ============================================================================
+struct Mesh {
+    GLuint vao = 0, vbo = 0, ebo = 0;
+    GLsizei indexCount = 0;
+    void draw() const {
+        glBindVertexArray(vao);
+        glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, 0);
+    }
+};
 
-        // Shaft & handle
-        glColor3ub(55, 45, 40);
-        glLineWidth(2.4f);
-        glBegin(GL_LINES);
-            glVertex2f(-0.242f, -0.378f);
-            glVertex2f(topX, topY + 0.012f);
-            glVertex2f(-0.242f, -0.378f);
-            glVertex2f(-0.240f, -0.404f);
-        glEnd();
-        glLineWidth(1.0f);
+struct Vertex {
+    float px, py, pz;
+    float nx, ny, nz;
+    float u, v;
+};
 
-        // Multi-panel dome canopy
-        int segs = 24;
-        for (int s = 0; s < segs; s++) {
-            GLfloat a0 = (GLfloat)(PI * s / segs);
-            GLfloat a1 = (GLfloat)(PI * (s + 1) / segs);
-            if ((s / 4) % 2 == 0) {
-                if (style == 1) glColor3ub(210, 42, 72);
-                else glColor3ub(28, 78, 156);
+GLuint compileShader(GLenum type, const char* src) {
+    GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    GLint ok = 0;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[1024];
+        glGetShaderInfoLog(s, sizeof(log), nullptr, log);
+        std::printf("Shader compile error:\n%s\n", log);
+    }
+    return s;
+}
+
+GLuint createProgram(const char* vsSrc, const char* fsSrc) {
+    GLuint vs = compileShader(GL_VERTEX_SHADER, vsSrc);
+    GLuint fs = compileShader(GL_FRAGMENT_SHADER, fsSrc);
+    GLuint p = glCreateProgram();
+    glAttachShader(p, vs);
+    glAttachShader(p, fs);
+    glLinkProgram(p);
+    GLint ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char log[1024];
+        glGetProgramInfoLog(p, sizeof(log), nullptr, log);
+        std::printf("Program link error:\n%s\n", log);
+    }
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    return p;
+}
+
+Mesh uploadMesh(const std::vector<Vertex>& verts, const std::vector<unsigned int>& idx) {
+    Mesh m;
+    m.indexCount = static_cast<GLsizei>(idx.size());
+    glGenVertexArrays(1, &m.vao);
+    glGenBuffers(1, &m.vbo);
+    glGenBuffers(1, &m.ebo);
+    glBindVertexArray(m.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
+    glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(Vertex), verts.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * sizeof(unsigned int), idx.data(), GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(6 * sizeof(float)));
+    glEnableVertexAttribArray(2);
+    glBindVertexArray(0);
+    return m;
+}
+
+Mesh buildBoxMesh() {
+    std::vector<Vertex> v;
+    std::vector<unsigned int> idx;
+    auto addFace = [&](Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, Vec3 n) {
+        unsigned int b = static_cast<unsigned int>(v.size());
+        v.push_back({p0.x, p0.y, p0.z, n.x, n.y, n.z, 0.0f, 0.0f});
+        v.push_back({p1.x, p1.y, p1.z, n.x, n.y, n.z, 1.0f, 0.0f});
+        v.push_back({p2.x, p2.y, p2.z, n.x, n.y, n.z, 1.0f, 1.0f});
+        v.push_back({p3.x, p3.y, p3.z, n.x, n.y, n.z, 0.0f, 1.0f});
+        idx.insert(idx.end(), {b, b + 1, b + 2, b, b + 2, b + 3});
+    };
+    addFace({-0.5f, -0.5f,  0.5f}, { 0.5f, -0.5f,  0.5f}, { 0.5f,  0.5f,  0.5f}, {-0.5f,  0.5f,  0.5f}, { 0,  0,  1});
+    addFace({ 0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, -0.5f}, {-0.5f,  0.5f, -0.5f}, { 0.5f,  0.5f, -0.5f}, { 0,  0, -1});
+    addFace({-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f,  0.5f}, {-0.5f,  0.5f,  0.5f}, {-0.5f,  0.5f, -0.5f}, {-1,  0,  0});
+    addFace({ 0.5f, -0.5f,  0.5f}, { 0.5f, -0.5f, -0.5f}, { 0.5f,  0.5f, -0.5f}, { 0.5f,  0.5f,  0.5f}, { 1,  0,  0});
+    addFace({-0.5f,  0.5f,  0.5f}, { 0.5f,  0.5f,  0.5f}, { 0.5f,  0.5f, -0.5f}, {-0.5f,  0.5f, -0.5f}, { 0,  1,  0});
+    addFace({-0.5f, -0.5f, -0.5f}, { 0.5f, -0.5f, -0.5f}, { 0.5f, -0.5f,  0.5f}, {-0.5f, -0.5f,  0.5f}, { 0, -1,  0});
+    return uploadMesh(v, idx);
+}
+
+Mesh buildPlaneMesh(int gridN, float size) {
+    std::vector<Vertex> v;
+    std::vector<unsigned int> idx;
+    for (int z = 0; z <= gridN; ++z) {
+        for (int x = 0; x <= gridN; ++x) {
+            float fx = (static_cast<float>(x) / gridN - 0.5f) * size;
+            float fz = (static_cast<float>(z) / gridN - 0.5f) * size;
+            v.push_back({fx, 0.0f, fz, 0.0f, 1.0f, 0.0f, static_cast<float>(x) / gridN, static_cast<float>(z) / gridN});
+        }
+    }
+    for (int z = 0; z < gridN; ++z) {
+        for (int x = 0; x < gridN; ++x) {
+            unsigned int i0 = z * (gridN + 1) + x;
+            unsigned int i1 = i0 + 1;
+            unsigned int i2 = i0 + (gridN + 1);
+            unsigned int i3 = i2 + 1;
+            idx.insert(idx.end(), {i0, i2, i1, i1, i2, i3});
+        }
+    }
+    return uploadMesh(v, idx);
+}
+
+Mesh buildSphereMesh(int stacks, int slices) {
+    std::vector<Vertex> v;
+    std::vector<unsigned int> idx;
+    for (int i = 0; i <= stacks; ++i) {
+        float phi = PI * i / stacks;
+        for (int j = 0; j <= slices; ++j) {
+            float theta = 2.0f * PI * j / slices;
+            float x = std::sin(phi) * std::cos(theta);
+            float y = std::cos(phi);
+            float z = std::sin(phi) * std::sin(theta);
+            v.push_back({0.5f * x, 0.5f * y, 0.5f * z, x, y, z, static_cast<float>(j) / slices, static_cast<float>(i) / stacks});
+        }
+    }
+    for (int i = 0; i < stacks; ++i) {
+        for (int j = 0; j < slices; ++j) {
+            unsigned int a = i * (slices + 1) + j;
+            unsigned int b = a + slices + 1;
+            idx.insert(idx.end(), {a, b, a + 1, a + 1, b, b + 1});
+        }
+    }
+    return uploadMesh(v, idx);
+}
+
+Mesh buildCylinderMesh(int slices, float topScale = 1.0f) {
+    std::vector<Vertex> v;
+    std::vector<unsigned int> idx;
+    // Side
+    for (int i = 0; i <= 1; ++i) {
+        float y = i - 0.5f;
+        float r = (i == 0) ? 0.5f : 0.5f * topScale;
+        for (int j = 0; j <= slices; ++j) {
+            float a = 2.0f * PI * j / slices;
+            float cx = std::cos(a), cz = std::sin(a);
+            Vec3 n = normalize(Vec3(cx, 0.5f * (1.0f - topScale), cz));
+            v.push_back({r * cx, y, r * cz, n.x, n.y, n.z, static_cast<float>(j) / slices, static_cast<float>(i)});
+        }
+    }
+    for (int j = 0; j < slices; ++j) {
+        unsigned int a = j;
+        unsigned int b = a + slices + 1;
+        idx.insert(idx.end(), {a, a + 1, b, a + 1, b + 1, b});
+    }
+    // Bottom & Top caps
+    auto addCap = [&](float y, float r, float ny, bool flip) {
+        if (r < 0.001f) return;
+        unsigned int center = static_cast<unsigned int>(v.size());
+        v.push_back({0.0f, y, 0.0f, 0.0f, ny, 0.0f, 0.5f, 0.5f});
+        for (int j = 0; j <= slices; ++j) {
+            float a = 2.0f * PI * j / slices;
+            float cx = std::cos(a), cz = std::sin(a);
+            v.push_back({r * cx, y, r * cz, 0.0f, ny, 0.0f, 0.5f + 0.5f * cx, 0.5f + 0.5f * cz});
+        }
+        for (int j = 0; j < slices; ++j) {
+            if (flip) idx.insert(idx.end(), {center, center + 1 + j, center + 2 + j});
+            else idx.insert(idx.end(), {center, center + 2 + j, center + 1 + j});
+        }
+    };
+    addCap(-0.5f, 0.5f, -1.0f, true);
+    addCap( 0.5f, 0.5f * topScale, 1.0f, false);
+    return uploadMesh(v, idx);
+}
+
+Mesh buildTorusMesh(float majorR, float minorR, int majSegs, int minSegs) {
+    std::vector<Vertex> v;
+    std::vector<unsigned int> idx;
+    for (int i = 0; i <= majSegs; ++i) {
+        float u = 2.0f * PI * i / majSegs;
+        float cu = std::cos(u), su = std::sin(u);
+        for (int j = 0; j <= minSegs; ++j) {
+            float vv = 2.0f * PI * j / minSegs;
+            float cv = std::cos(vv), sv = std::sin(vv);
+            float x = (majorR + minorR * cv) * cu;
+            float y = (majorR + minorR * cv) * su;
+            float z = minorR * sv;
+            Vec3 n = normalize(Vec3(cv * cu, cv * su, sv));
+            v.push_back({x, y, z, n.x, n.y, n.z, static_cast<float>(i) / majSegs, static_cast<float>(j) / minSegs});
+        }
+    }
+    for (int i = 0; i < majSegs; ++i) {
+        for (int j = 0; j < minSegs; ++j) {
+            unsigned int a = i * (minSegs + 1) + j;
+            unsigned int b = a + minSegs + 1;
+            idx.insert(idx.end(), {a, b, a + 1, a + 1, b, b + 1});
+        }
+    }
+    return uploadMesh(v, idx);
+}
+
+Mesh buildPyramidMesh() {
+    std::vector<Vertex> v;
+    std::vector<unsigned int> idx;
+    Vec3 apex(0.0f, 0.5f, 0.0f);
+    Vec3 c[4] = {{-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, -0.5f}};
+    for (int i = 0; i < 4; ++i) {
+        Vec3 p1 = c[i], p2 = c[(i + 1) % 4];
+        Vec3 n = normalize(cross(p2 - p1, apex - p1));
+        unsigned int b = static_cast<unsigned int>(v.size());
+        v.push_back({p1.x, p1.y, p1.z, n.x, n.y, n.z, 0.0f, 0.0f});
+        v.push_back({p2.x, p2.y, p2.z, n.x, n.y, n.z, 1.0f, 0.0f});
+        v.push_back({apex.x, apex.y, apex.z, n.x, n.y, n.z, 0.5f, 1.0f});
+        idx.insert(idx.end(), {b, b + 1, b + 2});
+    }
+    unsigned int b = static_cast<unsigned int>(v.size());
+    v.push_back({c[3].x, c[3].y, c[3].z, 0, -1, 0, 0, 0});
+    v.push_back({c[2].x, c[2].y, c[2].z, 0, -1, 0, 1, 0});
+    v.push_back({c[1].x, c[1].y, c[1].z, 0, -1, 0, 1, 1});
+    v.push_back({c[0].x, c[0].y, c[0].z, 0, -1, 0, 0, 1});
+    idx.insert(idx.end(), {b, b + 1, b + 2, b, b + 2, b + 3});
+    return uploadMesh(v, idx);
+}
+
+// ============================================================================
+// 4. PROCEDURAL TEXTURES & TINY 5x7 BITMAP FONT
+// ============================================================================
+struct Textures {
+    GLuint grass = 0;
+    GLuint stone = 0;
+    GLuint wood = 0;
+    GLuint stripeRed = 0;
+    GLuint stripeTeal = 0;
+    GLuint stripePurple = 0;
+    GLuint brick = 0;
+    GLuint water = 0;
+    GLuint banner = 0;
+    GLuint closedSign = 0;
+    GLuint hudFont = 0;
+} gTex;
+
+GLuint createTextureRGBA(int w, int h, const std::vector<unsigned char>& pixels, bool repeat = true) {
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    return id;
+}
+
+// Minimal 5x7 bitmap glyph table for ASCII 32..95 (uppercase + digits + punctuation)
+static const unsigned char FONT_5X7[][5] = {
+    {0x00,0x00,0x00,0x00,0x00}, // ' '
+    {0x00,0x00,0x5F,0x00,0x00}, // '!'
+    {0x00,0x07,0x00,0x07,0x00}, // '"'
+    {0x14,0x7F,0x14,0x7F,0x14}, // '#'
+    {0x24,0x2A,0x7F,0x2A,0x12}, // '$'
+    {0x23,0x13,0x08,0x64,0x62}, // '%'
+    {0x36,0x49,0x55,0x22,0x50}, // '&'
+    {0x00,0x05,0x03,0x00,0x00}, // '''
+    {0x00,0x1C,0x22,0x41,0x00}, // '('
+    {0x00,0x41,0x22,0x1C,0x00}, // ')'
+    {0x14,0x08,0x3E,0x08,0x14}, // '*'
+    {0x08,0x08,0x3E,0x08,0x08}, // '+'
+    {0x00,0x50,0x30,0x00,0x00}, // ','
+    {0x08,0x08,0x08,0x08,0x08}, // '-'
+    {0x00,0x60,0x60,0x00,0x00}, // '.'
+    {0x20,0x10,0x08,0x04,0x02}, // '/'
+    {0x3E,0x51,0x49,0x45,0x3E}, // '0'
+    {0x00,0x42,0x7F,0x40,0x00}, // '1'
+    {0x42,0x61,0x51,0x49,0x46}, // '2'
+    {0x21,0x41,0x45,0x4B,0x31}, // '3'
+    {0x18,0x14,0x12,0x7F,0x10}, // '4'
+    {0x27,0x45,0x45,0x45,0x39}, // '5'
+    {0x3C,0x4A,0x49,0x49,0x30}, // '6'
+    {0x01,0x71,0x09,0x05,0x03}, // '7'
+    {0x36,0x49,0x49,0x49,0x36}, // '8'
+    {0x06,0x49,0x49,0x29,0x1E}, // '9'
+    {0x00,0x36,0x36,0x00,0x00}, // ':'
+    {0x00,0x56,0x36,0x00,0x00}, // ';'
+    {0x08,0x14,0x22,0x41,0x00}, // '<'
+    {0x14,0x14,0x14,0x14,0x14}, // '='
+    {0x00,0x41,0x22,0x14,0x08}, // '>'
+    {0x02,0x01,0x51,0x09,0x06}, // '?'
+    {0x32,0x49,0x79,0x41,0x3E}, // '@'
+    {0x7E,0x11,0x11,0x11,0x7E}, // 'A'
+    {0x7F,0x49,0x49,0x49,0x36}, // 'B'
+    {0x3E,0x41,0x41,0x41,0x22}, // 'C'
+    {0x7F,0x41,0x41,0x22,0x1C}, // 'D'
+    {0x7F,0x49,0x49,0x49,0x41}, // 'E'
+    {0x7F,0x09,0x09,0x09,0x01}, // 'F'
+    {0x3E,0x41,0x49,0x49,0x7A}, // 'G'
+    {0x7F,0x08,0x08,0x08,0x7F}, // 'H'
+    {0x00,0x41,0x7F,0x41,0x00}, // 'I'
+    {0x20,0x40,0x41,0x3F,0x01}, // 'J'
+    {0x7F,0x08,0x14,0x22,0x41}, // 'K'
+    {0x7F,0x40,0x40,0x40,0x40}, // 'L'
+    {0x7F,0x02,0x0C,0x02,0x7F}, // 'M'
+    {0x7F,0x04,0x08,0x10,0x7F}, // 'N'
+    {0x3E,0x41,0x41,0x41,0x3E}, // 'O'
+    {0x7F,0x09,0x09,0x09,0x06}, // 'P'
+    {0x3E,0x41,0x51,0x21,0x5E}, // 'Q'
+    {0x7F,0x09,0x19,0x29,0x46}, // 'R'
+    {0x46,0x49,0x49,0x49,0x31}, // 'S'
+    {0x01,0x01,0x7F,0x01,0x01}, // 'T'
+    {0x3F,0x40,0x40,0x40,0x3F}, // 'U'
+    {0x1F,0x20,0x40,0x20,0x1F}, // 'V'
+    {0x3F,0x40,0x38,0x40,0x3F}, // 'W'
+    {0x63,0x14,0x08,0x14,0x63}, // 'X'
+    {0x07,0x08,0x70,0x08,0x07}, // 'Y'
+    {0x61,0x51,0x49,0x45,0x43}, // 'Z'
+    {0x00,0x7F,0x41,0x41,0x00}, // '['
+    {0x02,0x04,0x08,0x10,0x20}, // '\'
+    {0x00,0x41,0x41,0x7F,0x00}, // ']'
+    {0x04,0x02,0x01,0x02,0x04}, // '^'
+    {0x40,0x40,0x40,0x40,0x40}, // '_'
+};
+
+void drawTextToBuffer(std::vector<unsigned char>& buf, int bw, int bh,
+                      const char* txt, int startX, int startY, int scale,
+                      unsigned char r, unsigned char g, unsigned char b) {
+    int cx = startX;
+    for (int k = 0; txt[k] != '\0'; ++k) {
+        char ch = txt[k];
+        if (ch >= 'a' && ch <= 'z') ch = ch - 'a' + 'A';
+        int idx = ch - 32;
+        if (idx < 0 || idx >= 64) idx = 0;
+        for (int col = 0; col < 5; ++col) {
+            unsigned char bits = FONT_5X7[idx][col];
+            for (int row = 0; row < 7; ++row) {
+                if (bits & (1 << row)) {
+                    for (int sy = 0; sy < scale; ++sy) {
+                        for (int sx = 0; sx < scale; ++sx) {
+                            int px = cx + col * scale + sx;
+                            int py = startY + (6 - row) * scale + sy;
+                            if (px >= 0 && px < bw && py >= 0 && py < bh) {
+                                int p = (py * bw + px) * 4;
+                                buf[p] = r; buf[p + 1] = g; buf[p + 2] = b; buf[p + 3] = 255;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cx += 6 * scale;
+    }
+}
+
+void initTextures() {
+    const int S = 128;
+    std::vector<unsigned char> buf(S * S * 4);
+
+    // 1. Grass texture
+    for (int y = 0; y < S; ++y) {
+        for (int x = 0; x < S; ++x) {
+            int n = ((x * 73 + y * 137) ^ (x * y)) & 31;
+            int p = (y * S + x) * 4;
+            buf[p]     = static_cast<unsigned char>(78 + n);
+            buf[p + 1] = static_cast<unsigned char>(146 + (n * 3) / 2);
+            buf[p + 2] = static_cast<unsigned char>(54 + n / 2);
+            buf[p + 3] = 255;
+        }
+    }
+    gTex.grass = createTextureRGBA(S, S, buf);
+
+    // 2. Cobblestone / fairground plaza texture
+    for (int y = 0; y < S; ++y) {
+        for (int x = 0; x < S; ++x) {
+            int row = y / 16;
+            int ox = (row % 2) * 16;
+            int bx = (x + ox) % 32;
+            int by = y % 16;
+            bool mortar = (bx < 2 || by < 2);
+            int n = ((x * 41 + y * 97) ^ (row * 19)) & 23;
+            int p = (y * S + x) * 4;
+            if (mortar) {
+                buf[p] = 165; buf[p + 1] = 132; buf[p + 2] = 94;
             } else {
-                if (style == 1) glColor3ub(248, 224, 230);
-                else glColor3ub(58, 136, 212);
+                buf[p]     = static_cast<unsigned char>(205 + n);
+                buf[p + 1] = static_cast<unsigned char>(168 + n);
+                buf[p + 2] = static_cast<unsigned char>(120 + n / 2);
             }
-            glBegin(GL_TRIANGLES);
-                glVertex2f(topX, topY);
-                glVertex2f(topX + umbRx * cos(a0), rimY + umbRy * sin(a0));
-                glVertex2f(topX + umbRx * cos(a1), rimY + umbRy * sin(a1));
-            glEnd();
-        }
-        // Finial tip at top of umbrella
-        glColor3ub(55, 45, 40);
-        circleFill(topX, topY + 0.012f, 0.005f);
-    }
-
-    glPopMatrix();
-}
-
-
-
-
-// =====================================================
-// ADDED STRUCTURE AND PERSON FROM THE NEW COORDINATES
-// =====================================================
-// =====================================================
-// CORRECTED COORDINATE-BASED MARKET STALL
-// Stall occupies the area from x = 0.06 to 0.40.
-// =====================================================
-void drawCoordinateStructureAndPerson()
-{
-    // Back wall of the stall (darker shaded interior)
-    glColor3ub(182, 142, 98);
-    glBegin(GL_QUADS);
-        glVertex2f(0.12f, -0.25f);
-        glVertex2f(0.34f, -0.25f);
-        glVertex2f(0.34f, -0.075f);
-        glVertex2f(0.12f, -0.075f);
-    glEnd();
-
-    // Left pillar: straight, vertical and connected to the roof
-    glColor3ub(112, 70, 42);
-    glBegin(GL_QUADS);
-        glVertex2f(0.085f, -0.34f);
-        glVertex2f(0.115f, -0.34f);
-        glVertex2f(0.115f, -0.055f);
-        glVertex2f(0.085f, -0.055f);
-    glEnd();
-
-    // Right pillar
-    glBegin(GL_QUADS);
-        glVertex2f(0.345f, -0.34f);
-        glVertex2f(0.375f, -0.34f);
-        glVertex2f(0.375f, -0.055f);
-        glVertex2f(0.345f, -0.055f);
-    glEnd();
-
-    // Roof: pitched awning with shaded ridge
-    glColor3ub(190, 45, 38);
-    glBegin(GL_POLYGON);
-        glVertex2f(0.055f, -0.055f);
-        glVertex2f(0.125f,  0.105f);
-        glVertex2f(0.335f,  0.105f);
-        glVertex2f(0.405f, -0.055f);
-    glEnd();
-    glColor3ub(218, 72, 58);
-    glBegin(GL_QUADS);
-        glVertex2f(0.125f,  0.105f);
-        glVertex2f(0.335f,  0.105f);
-        glVertex2f(0.360f,  0.045f);
-        glVertex2f(0.100f,  0.045f);
-    glEnd();
-
-    // Roof fascia / bottom beam
-    glColor3ub(112, 65, 38);
-    glBegin(GL_QUADS);
-        glVertex2f(0.075f, -0.055f);
-        glVertex2f(0.385f, -0.055f);
-        glVertex2f(0.385f, -0.085f);
-        glVertex2f(0.075f, -0.085f);
-    glEnd();
-
-    // Colourful triangular flags under the roof beam
-    glColor3ub(77, 51, 31);
-    glLineWidth(2.0f);
-    glBegin(GL_LINES);
-        glVertex2f(0.075f, -0.085f);
-        glVertex2f(0.385f, -0.085f);
-    glEnd();
-    glLineWidth(1.0f);
-
-    glBegin(GL_TRIANGLES);
-        // Yellow
-        glColor3ub(255, 210, 35);
-        glVertex2f(0.075f, -0.085f); glVertex2f(0.125f, -0.085f); glVertex2f(0.100f, -0.135f);
-        // Green
-        glColor3ub(35, 190, 85);
-        glVertex2f(0.127f, -0.085f); glVertex2f(0.177f, -0.085f); glVertex2f(0.152f, -0.135f);
-        // Blue
-        glColor3ub(45, 115, 220);
-        glVertex2f(0.179f, -0.085f); glVertex2f(0.229f, -0.085f); glVertex2f(0.204f, -0.135f);
-        // Red
-        glColor3ub(235, 55, 65);
-        glVertex2f(0.231f, -0.085f); glVertex2f(0.281f, -0.085f); glVertex2f(0.256f, -0.135f);
-        // Orange
-        glColor3ub(255, 135, 35);
-        glVertex2f(0.283f, -0.085f); glVertex2f(0.333f, -0.085f); glVertex2f(0.308f, -0.135f);
-        // Pink
-        glColor3ub(245, 105, 170);
-        glVertex2f(0.335f, -0.085f); glVertex2f(0.385f, -0.085f); glVertex2f(0.360f, -0.135f);
-    glEnd();
-
-    // Stall owner: natural round head, rounded hair, eyes, and shirt
-    glColor3ub(35, 26, 22);
-    circleFill(0.235f, -0.149f, 0.023f);
-    glColor3ub(245, 195, 150);
-    circleFill(0.235f, -0.156f, 0.021f);
-    glColor3ub(35, 26, 22);
-    glBegin(GL_POLYGON);
-        glVertex2f(0.224f, -0.151f);
-        glVertex2f(0.226f, -0.141f);
-        glVertex2f(0.235f, -0.136f);
-        glVertex2f(0.244f, -0.141f);
-        glVertex2f(0.246f, -0.151f);
-        glVertex2f(0.239f, -0.147f);
-        glVertex2f(0.231f, -0.147f);
-    glEnd();
-    circleFill(0.231f, -0.156f, 0.0025f);
-    circleFill(0.239f, -0.156f, 0.0025f);
-    glColor3ub(45, 155, 90);
-    glBegin(GL_POLYGON);
-        glVertex2f(0.212f, -0.180f);
-        glVertex2f(0.258f, -0.180f);
-        glVertex2f(0.262f, -0.240f);
-        glVertex2f(0.208f, -0.240f);
-    glEnd();
-
-    // Counter top (shelf) with highlight edge
-    glColor3ub(195, 136, 80);
-    glBegin(GL_QUADS);
-        glVertex2f(0.065f, -0.225f);
-        glVertex2f(0.395f, -0.225f);
-        glVertex2f(0.375f, -0.255f);
-        glVertex2f(0.085f, -0.255f);
-    glEnd();
-
-    // Counter front panel + recessed inset
-    glColor3ub(105, 65, 39);
-    glBegin(GL_QUADS);
-        glVertex2f(0.105f, -0.255f);
-        glVertex2f(0.355f, -0.255f);
-        glVertex2f(0.355f, -0.34f);
-        glVertex2f(0.105f, -0.34f);
-    glEnd();
-    glColor3ub(122, 78, 48);
-    glBegin(GL_QUADS);
-        glVertex2f(0.120f, -0.268f);
-        glVertex2f(0.340f, -0.268f);
-        glVertex2f(0.340f, -0.326f);
-        glVertex2f(0.120f, -0.326f);
-    glEnd();
-
-    // Bottom base / foot rail
-    glColor3ub(91, 54, 34);
-    glBegin(GL_QUADS);
-        glVertex2f(0.075f, -0.34f);
-        glVertex2f(0.385f, -0.34f);
-        glVertex2f(0.365f, -0.365f);
-        glVertex2f(0.095f, -0.365f);
-    glEnd();
-
-    // Three realistic clay pots displayed on the counter (body, neck, rim, highlight)
-    glColor3ub(178, 88, 46);
-    circleFill(0.17f, -0.205f, 0.024f);
-    circleFill(0.24f, -0.205f, 0.024f);
-    circleFill(0.31f, -0.205f, 0.024f);
-    glColor3ub(135, 62, 32);
-    glBegin(GL_QUADS);
-        glVertex2f(0.163f, -0.183f); glVertex2f(0.177f, -0.183f); glVertex2f(0.175f, -0.174f); glVertex2f(0.165f, -0.174f);
-        glVertex2f(0.233f, -0.183f); glVertex2f(0.247f, -0.183f); glVertex2f(0.245f, -0.174f); glVertex2f(0.235f, -0.174f);
-        glVertex2f(0.303f, -0.183f); glVertex2f(0.317f, -0.183f); glVertex2f(0.315f, -0.174f); glVertex2f(0.305f, -0.174f);
-    glEnd();
-    glColor3ub(212, 124, 78);
-    circleFill(0.166f, -0.197f, 0.005f);
-    circleFill(0.236f, -0.197f, 0.005f);
-    circleFill(0.306f, -0.197f, 0.005f);
-    glColor3ub(103, 58, 37);
-    circleLine(0.17f, -0.205f, 0.024f);
-    circleLine(0.24f, -0.205f, 0.024f);
-    circleLine(0.31f, -0.205f, 0.024f);
-
-    // Roll-down shutter closes this stall at night
-    if (nightFactor > 0.01f) {
-        GLfloat sTop = -0.085f;
-        GLfloat sBot = -0.085f - 0.140f * nightFactor;
-        glColor3ub(92, 98, 108);
-        glBegin(GL_QUADS);
-            glVertex2f(0.115f, sTop);
-            glVertex2f(0.345f, sTop);
-            glVertex2f(0.345f, sBot);
-            glVertex2f(0.115f, sBot);
-        glEnd();
-        glColor3ub(64, 70, 78);
-        glLineWidth(1.2f);
-        glBegin(GL_LINES);
-        for (GLfloat y = sTop - 0.022f; y > sBot + 0.008f; y -= 0.022f) {
-            glVertex2f(0.115f, y); glVertex2f(0.345f, y);
-        }
-        glEnd();
-        glColor3ub(54, 58, 66);
-        glBegin(GL_QUADS);
-            glVertex2f(0.115f, sBot + 0.010f);
-            glVertex2f(0.345f, sBot + 0.010f);
-            glVertex2f(0.345f, sBot);
-            glVertex2f(0.115f, sBot);
-        glEnd();
-        glLineWidth(1.0f);
-        if (nightFactor > 0.65f) {
-            glColor3ub(135, 32, 32);
-            glBegin(GL_QUADS);
-                glVertex2f(0.185f, -0.140f); glVertex2f(0.275f, -0.140f);
-                glVertex2f(0.275f, -0.180f); glVertex2f(0.185f, -0.180f);
-            glEnd();
-            glColor3ub(240, 235, 225);
-            glRasterPos2f(0.197f, -0.167f);
-            const char cls[] = "CLOSED";
-            for (int c = 0; cls[c] != '\0'; c++) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_10, cls[c]);
+            buf[p + 3] = 255;
         }
     }
+    gTex.stone = createTextureRGBA(S, S, buf);
+
+    // 3. Wood grain texture
+    for (int y = 0; y < S; ++y) {
+        for (int x = 0; x < S; ++x) {
+            float gVal = std::sin(x * 0.35f + std::sin(y * 0.12f) * 1.8f) * 14.0f;
+            bool plank = (x % 32 == 0);
+            int p = (y * S + x) * 4;
+            if (plank) {
+                buf[p] = 74; buf[p + 1] = 44; buf[p + 2] = 24;
+            } else {
+                buf[p]     = static_cast<unsigned char>(clampf(138.0f + gVal, 80.0f, 180.0f));
+                buf[p + 1] = static_cast<unsigned char>(clampf(86.0f + gVal * 0.7f, 45.0f, 120.0f));
+                buf[p + 2] = static_cast<unsigned char>(clampf(48.0f + gVal * 0.4f, 25.0f, 75.0f));
+            }
+            buf[p + 3] = 255;
+        }
+    }
+    gTex.wood = createTextureRGBA(S, S, buf);
+
+    // 4. Striped awning textures
+    auto makeStripe = [&](unsigned char r1, unsigned char g1, unsigned char b1,
+                          unsigned char r2, unsigned char g2, unsigned char b2) {
+        for (int y = 0; y < S; ++y) {
+            for (int x = 0; x < S; ++x) {
+                bool first = ((x / 16) % 2) == 0;
+                int shade = (y % 4 == 0) ? -6 : 0;
+                int p = (y * S + x) * 4;
+                buf[p]     = static_cast<unsigned char>(clampf((first ? r1 : r2) + shade, 0, 255));
+                buf[p + 1] = static_cast<unsigned char>(clampf((first ? g1 : g2) + shade, 0, 255));
+                buf[p + 2] = static_cast<unsigned char>(clampf((first ? b1 : b2) + shade, 0, 255));
+                buf[p + 3] = 255;
+            }
+        }
+        return createTextureRGBA(S, S, buf);
+    };
+    gTex.stripeRed    = makeStripe(204, 40, 36, 248, 240, 224);
+    gTex.stripeTeal   = makeStripe(24, 142, 136, 250, 242, 220);
+    gTex.stripePurple = makeStripe(142, 32, 186, 250, 248, 240);
+
+    // 5. Cottage brick/plaster texture
+    for (int y = 0; y < S; ++y) {
+        for (int x = 0; x < S; ++x) {
+            int n = ((x * 59 + y * 83) & 15) - 8;
+            int p = (y * S + x) * 4;
+            buf[p]     = static_cast<unsigned char>(clampf(242 + n, 0, 255));
+            buf[p + 1] = static_cast<unsigned char>(clampf(220 + n, 0, 255));
+            buf[p + 2] = static_cast<unsigned char>(clampf(178 + n, 0, 255));
+            buf[p + 3] = 255;
+        }
+    }
+    gTex.brick = createTextureRGBA(S, S, buf);
+
+    // 6. Animated water ripple texture
+    for (int y = 0; y < S; ++y) {
+        for (int x = 0; x < S; ++x) {
+            float wave = std::sin(x * 0.20f + std::cos(y * 0.25f) * 2.0f) * 18.0f
+                       + std::cos(y * 0.30f - x * 0.10f) * 12.0f;
+            int p = (y * S + x) * 4;
+            buf[p]     = static_cast<unsigned char>(clampf(52.0f + wave, 20.0f, 140.0f));
+            buf[p + 1] = static_cast<unsigned char>(clampf(148.0f + wave, 90.0f, 215.0f));
+            buf[p + 2] = static_cast<unsigned char>(clampf(208.0f + wave, 150.0f, 255.0f));
+            buf[p + 3] = 225;
+        }
+    }
+    gTex.water = createTextureRGBA(S, S, buf);
+
+    // 7. Entry Gate Banner Texture ("VILLAGE CARNIVAL - ENTRY GATE")
+    const int BW = 768, BH = 128;
+    std::vector<unsigned char> bbuf(BW * BH * 4);
+    for (int y = 0; y < BH; ++y) {
+        for (int x = 0; x < BW; ++x) {
+            bool border = (x < 10 || x >= BW - 10 || y < 10 || y >= BH - 10);
+            int p = (y * BW + x) * 4;
+            if (border) {
+                bbuf[p] = 166; bbuf[p + 1] = 104; bbuf[p + 2] = 44;
+            } else {
+                bbuf[p] = 255; bbuf[p + 1] = 228; bbuf[p + 2] = 164;
+            }
+            bbuf[p + 3] = 255;
+        }
+    }
+    drawTextToBuffer(bbuf, BW, BH, "VILLAGE CARNIVAL - ENTRY GATE", 123, 53, 3, 142, 24, 24);
+    gTex.banner = createTextureRGBA(BW, BH, bbuf, false);
+
+    // 8. Closed Shop Sign Texture
+    const int CW = 256, CH = 96;
+    std::vector<unsigned char> cbuf(CW * CH * 4);
+    for (int y = 0; y < CH; ++y) {
+        for (int x = 0; x < CW; ++x) {
+            bool border = (x < 6 || x >= CW - 6 || y < 6 || y >= CH - 6);
+            int p = (y * CW + x) * 4;
+            if (border) {
+                cbuf[p] = 230; cbuf[p + 1] = 190; cbuf[p + 2] = 80;
+            } else {
+                cbuf[p] = 140; cbuf[p + 1] = 28; cbuf[p + 2] = 28;
+            }
+            cbuf[p + 3] = 255;
+        }
+    }
+    drawTextToBuffer(cbuf, CW, CH, "CLOSED", 34, 28, 5, 250, 242, 230);
+    gTex.closedSign = createTextureRGBA(CW, CH, cbuf, false);
+
+    // 9. HUD Font Atlas Texture (16x4 grid of 8x8 cells = 128x32)
+    const int FW = 128, FH = 32;
+    std::vector<unsigned char> fbuf(FW * FH * 4, 0);
+    for (int c = 0; c < 64; ++c) {
+        int gx = (c % 16) * 8 + 1;
+        int gy = (c / 16) * 8 + 1;
+        for (int col = 0; col < 5; ++col) {
+            unsigned char bits = FONT_5X7[c][col];
+            for (int row = 0; row < 7; ++row) {
+                if (bits & (1 << row)) {
+                    int px = gx + col;
+                    int py = gy + (6 - row);
+                    int p = (py * FW + px) * 4;
+                    fbuf[p] = 255; fbuf[p + 1] = 255; fbuf[p + 2] = 255; fbuf[p + 3] = 255;
+                }
+            }
+        }
+    }
+    glGenTextures(1, &gTex.hudFont);
+    glBindTexture(GL_TEXTURE_2D, gTex.hudFont);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, FW, FH, 0, GL_RGBA, GL_UNSIGNED_BYTE, fbuf.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
+// ============================================================================
+// 5. SCENE STATE, PARTICLES, BIRDS, CLOUDS, CAMERA & RESOURCES
+// ============================================================================
+struct Cloud {
+    float x, y, z, scale, speed;
+};
 
-// =====================================================
-// ADDITIONAL PINWHEEL STALL
-// Added separately so the original code remains unchanged.
-// =====================================================
-void drawPinwheelStall()
-{
-    glPushMatrix();
-    glTranslatef(0.72f, -0.18f, 0.0f);
-    glScalef(0.68f, 0.68f, 1.0f);
+struct Bird {
+    float x, y, z, speed, wingPhase;
+};
 
-    // Back wall
-    glColor3ub(48, 48, 62);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.25f, 0.12f);
-        glVertex2f( 0.25f, 0.12f);
-        glVertex2f( 0.25f,-0.22f);
-        glVertex2f(-0.25f,-0.22f);
-    glEnd();
+struct WaterParticle {
+    Vec3 pos, vel;
+    float life, maxLife;
+    bool active;
+};
 
-    // Left and right wooden pillars
-    glColor3ub(112, 65, 38);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.28f, 0.12f);
-        glVertex2f(-0.25f, 0.12f);
-        glVertex2f(-0.25f,-0.25f);
-        glVertex2f(-0.28f,-0.25f);
+struct FireworkParticle {
+    Vec3 pos, vel, color;
+    float life, maxLife;
+    bool isRocket;
+};
 
-        glVertex2f( 0.25f, 0.12f);
-        glVertex2f( 0.28f, 0.12f);
-        glVertex2f( 0.28f,-0.25f);
-        glVertex2f( 0.25f,-0.25f);
-    glEnd();
+struct PointLight {
+    Vec3 pos, color;
+    float radius;
+};
 
-    // Smaller canopy with straight purple and white rectangular panels
-    // The panels are kept vertical instead of using diagonal stripes.
-    glBegin(GL_QUADS);
-        glColor3ub(145, 25, 190); // Purple panel 1
-        glVertex2f(-0.30f, 0.27f);
-        glVertex2f(-0.20f, 0.27f);
-        glVertex2f(-0.20f, 0.13f);
-        glVertex2f(-0.30f, 0.13f);
+int gWidth = 1280, gHeight = 720;
+bool gIsNight = false;
+bool gIsRaining = false;
+float gNight = 0.0f;
+float gRain = 0.0f;
+float gTime = 0.0f;
 
-        glColor3ub(255, 255, 245); // White panel 1
-        glVertex2f(-0.20f, 0.27f);
-        glVertex2f(-0.10f, 0.27f);
-        glVertex2f(-0.10f, 0.13f);
-        glVertex2f(-0.20f, 0.13f);
+float gWheelAngle = 0.0f;
+int gWheelSpeed = 1; // -3 to +3
 
-        glColor3ub(145, 25, 190); // Purple panel 2
-        glVertex2f(-0.10f, 0.27f);
-        glVertex2f( 0.00f, 0.27f);
-        glVertex2f( 0.00f, 0.13f);
-        glVertex2f(-0.10f, 0.13f);
+float gHumanX[3] = {-3.0f, 1.4f, 4.4f};
+float gHumanDir[3] = {1.0f, -1.0f, 1.0f};
+float gWalkPhase = 0.0f;
 
-        glColor3ub(255, 255, 245); // White panel 2
-        glVertex2f( 0.00f, 0.27f);
-        glVertex2f( 0.10f, 0.27f);
-        glVertex2f( 0.10f, 0.13f);
-        glVertex2f( 0.00f, 0.13f);
+// Camera System
+int gCamPreset = 0;
+Vec3 gCamPos(0.0f, 4.6f, 16.5f);
+float gCamYaw = -90.0f;
+float gCamPitch = -11.0f;
+float gCamFov = 48.0f;
+bool gMouseDrag = false;
+int gLastMouseX = 0, gLastMouseY = 0;
+bool gKeyDown[256] = {};
 
-        glColor3ub(145, 25, 190); // Purple panel 3
-        glVertex2f( 0.10f, 0.27f);
-        glVertex2f( 0.20f, 0.27f);
-        glVertex2f( 0.20f, 0.13f);
-        glVertex2f( 0.10f, 0.13f);
+// Dynamic entities
+std::vector<Cloud> gClouds;
+std::vector<Bird> gBirds;
+std::vector<WaterParticle> gWaterParticles;
+std::vector<FireworkParticle> gFireworks;
+std::vector<Vec3> gRainDrops;
+Vec3 gFlashPos(0, 8, -4), gFlashColor(0, 0, 0);
+float gFlashStrength = 0.0f;
 
-        glColor3ub(255, 255, 245); // White panel 3
-        glVertex2f( 0.20f, 0.27f);
-        glVertex2f( 0.30f, 0.27f);
-        glVertex2f( 0.30f, 0.13f);
-        glVertex2f( 0.20f, 0.13f);
-    glEnd();
+// GL Objects
+GLuint gShadowProg = 0, gSceneProg = 0, gSkyProg = 0, gParticleProg = 0, gLineProg = 0, gHudProg = 0;
+GLuint gShadowFBO = 0, gShadowTex = 0;
+const int SHADOW_SIZE = 2048;
 
-    // Narrow canopy front edge
-    glColor3ub(70, 35, 95);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.30f, 0.13f);
-        glVertex2f( 0.30f, 0.13f);
-        glVertex2f( 0.30f, 0.095f);
-        glVertex2f(-0.30f, 0.095f);
-    glEnd();
+Mesh gBox, gPlane, gSphere, gCyl, gCone, gTorus, gPyramid;
+GLuint gSkyVAO = 0, gSkyVBO = 0;
+GLuint gPartVAO = 0, gPartVBO = 0;
+GLuint gLineVAO = 0, gLineVBO = 0;
+GLuint gHudVAO = 0, gHudVBO = 0;
 
-    // Seven colourful triangular flags for stall 2
-    glBegin(GL_TRIANGLES);
-        // Flag 1 - Yellow
-        glColor3ub(255, 210, 35);
-        glVertex2f(-0.27f, 0.095f); glVertex2f(-0.21f, 0.095f); glVertex2f(-0.24f, 0.045f);
-        // Flag 2 - Green
-        glColor3ub(35, 190, 85);
-        glVertex2f(-0.19f, 0.095f); glVertex2f(-0.13f, 0.095f); glVertex2f(-0.16f, 0.045f);
-        // Flag 3 - Blue
-        glColor3ub(45, 115, 220);
-        glVertex2f(-0.11f, 0.095f); glVertex2f(-0.05f, 0.095f); glVertex2f(-0.08f, 0.045f);
-        // Flag 4 - Red
-        glColor3ub(235, 55, 65);
-        glVertex2f(-0.03f, 0.095f); glVertex2f(0.03f, 0.095f); glVertex2f(0.00f, 0.045f);
-        // Flag 5 - Orange
-        glColor3ub(255, 135, 35);
-        glVertex2f(0.05f, 0.095f); glVertex2f(0.11f, 0.095f); glVertex2f(0.08f, 0.045f);
-        // Flag 6 - Pink
-        glColor3ub(245, 105, 170);
-        glVertex2f(0.13f, 0.095f); glVertex2f(0.19f, 0.095f); glVertex2f(0.16f, 0.045f);
-        // Flag 7 - Cyan
-        glColor3ub(35, 205, 210);
-        glVertex2f(0.21f, 0.095f); glVertex2f(0.27f, 0.095f); glVertex2f(0.24f, 0.045f);
-    glEnd();
+void initEntities() {
+    gClouds = {
+        {-16.0f, 11.5f, -18.0f, 1.4f, 0.38f},
+        { -4.0f, 12.8f, -22.0f, 1.7f, 0.28f},
+        {  8.5f, 10.6f, -16.0f, 1.3f, 0.44f},
+        { 18.0f, 12.2f, -24.0f, 1.5f, 0.32f}
+    };
+    gBirds = {
+        {-10.0f, 7.6f, -7.0f, 1.6f, 0.0f},
+        {-10.7f, 7.9f, -7.5f, 1.6f, 1.1f},
+        {-11.3f, 7.4f, -6.6f, 1.6f, 2.2f},
+        {  4.0f, 8.8f, -11.0f, 1.3f, 0.7f},
+        {  3.3f, 9.1f, -11.4f, 1.3f, 1.9f}
+    };
+    gWaterParticles.resize(260);
+    for (size_t i = 0; i < gWaterParticles.size(); ++i) {
+        gWaterParticles[i].active = false;
+        gWaterParticles[i].life = static_cast<float>(i % 60) * 0.03f;
+        gWaterParticles[i].maxLife = 1.6f;
+    }
+    gRainDrops.resize(650);
+    for (auto& r : gRainDrops) {
+        r = Vec3(randf(-18.0f, 18.0f), randf(0.0f, 15.0f), randf(-16.0f, 14.0f));
+    }
+}
 
-    // Stall owner: round head, rounded hair, eyes, and blue shirt behind the counter
-    glColor3ub(35, 26, 22);
-    circleFill(-0.10f, 0.012f, 0.029f);
-    glColor3ub(245, 195, 150);
-    circleFill(-0.10f, 0.004f, 0.027f);
-    glColor3ub(35, 26, 22);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.114f, 0.010f);
-        glVertex2f(-0.111f, 0.024f);
-        glVertex2f(-0.100f, 0.030f);
-        glVertex2f(-0.089f, 0.024f);
-        glVertex2f(-0.086f, 0.010f);
-        glVertex2f(-0.095f, 0.015f);
-        glVertex2f(-0.105f, 0.015f);
-    glEnd();
-    circleFill(-0.105f, 0.004f, 0.003f);
-    circleFill(-0.095f, 0.004f, 0.003f);
-    glColor3ub(35, 95, 235);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.130f, -0.028f);
-        glVertex2f(-0.070f, -0.028f);
-        glVertex2f(-0.064f, -0.095f);
-        glVertex2f(-0.136f, -0.095f);
-    glEnd();
+void spawnFireworkRocket() {
+    static const Vec3 palette[] = {
+        {1.0f, 0.28f, 0.28f}, {1.0f, 0.85f, 0.22f}, {0.25f, 0.92f, 0.55f},
+        {0.30f, 0.72f, 1.0f}, {0.95f, 0.36f, 0.95f}, {1.0f, 0.58f, 0.20f}
+    };
+    FireworkParticle rk;
+    rk.pos = Vec3(randf(-6.5f, 6.5f), 0.3f, randf(-9.5f, -5.0f));
+    rk.vel = Vec3(randf(-0.9f, 0.9f), randf(7.6f, 9.4f), randf(-0.5f, 0.5f));
+    rk.color = palette[std::rand() % 6];
+    rk.life = 0.0f;
+    rk.maxLife = randf(0.72f, 0.92f);
+    rk.isRocket = true;
+    gFireworks.push_back(rk);
+}
 
-    // Counter shelf is drawn over the lower part of the owner,
-    // so the person appears to be standing inside the stall.
-    glColor3ub(190, 115, 58);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.25f,-0.075f);
-        glVertex2f( 0.25f,-0.075f);
-        glVertex2f( 0.28f,-0.11f);
-        glVertex2f(-0.28f,-0.11f);
-    glEnd();
+void explodeFirework(const Vec3& origin, const Vec3& baseColor) {
+    gFlashPos = origin;
+    gFlashColor = baseColor;
+    gFlashStrength = 1.0f;
 
-    // Brown counter front
-    glColor3ub(145, 75, 28);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.25f,-0.11f);
-        glVertex2f( 0.25f,-0.11f);
-        glVertex2f( 0.25f,-0.25f);
-        glVertex2f(-0.25f,-0.25f);
-    glEnd();
+    Vec3 secColor(1.0f, 0.95f, 0.68f);
+    int count = 140;
+    for (int i = 0; i < count; ++i) {
+        float theta = randf(0.0f, 2.0f * PI);
+        float phi = std::acos(randf(-1.0f, 1.0f));
+        float spd = randf(2.4f, 5.6f);
+        FireworkParticle p;
+        p.pos = origin;
+        p.vel = Vec3(
+            spd * std::sin(phi) * std::cos(theta),
+            spd * std::cos(phi),
+            spd * std::sin(phi) * std::sin(theta)
+        );
+        p.color = (i % 3 == 0) ? secColor : baseColor;
+        p.life = 0.0f;
+        p.maxLife = randf(1.3f, 2.0f);
+        p.isRocket = false;
+        gFireworks.push_back(p);
+    }
+}
 
-    // Wooden counter outline
-    glColor3ub(70, 42, 27);
-    glLineWidth(2.0f);
-    glBegin(GL_LINE_LOOP);
-        glVertex2f(-0.25f,-0.11f);
-        glVertex2f( 0.25f,-0.11f);
-        glVertex2f( 0.25f,-0.25f);
-        glVertex2f(-0.25f,-0.25f);
-    glEnd();
-    glLineWidth(1.0f);
+void setCameraPreset(int preset) {
+    gCamPreset = preset % 4;
+    if (gCamPreset == 0) { // Grand Overview
+        gCamPos = Vec3(0.0f, 4.6f, 16.5f); gCamYaw = -90.0f; gCamPitch = -11.0f; gCamFov = 48.0f;
+    } else if (gCamPreset == 1) { // Fountain & Entrance Gate Plaza
+        gCamPos = Vec3(-3.6f, 2.5f, 10.6f); gCamYaw = -62.0f; gCamPitch = -7.0f; gCamFov = 48.0f;
+    } else if (gCamPreset == 2) { // Ferris Wheel Close-up
+        gCamPos = Vec3(2.8f, 3.6f, 6.8f); gCamYaw = -54.0f; gCamPitch = 5.0f; gCamFov = 50.0f;
+    } else if (gCamPreset == 3) { // Elevated Aerial Panorama
+        gCamPos = Vec3(-10.5f, 9.2f, 13.5f); gCamYaw = -55.0f; gCamPitch = -24.0f; gCamFov = 50.0f;
+    }
+}
 
-    // Three pinwheel sticks
-    glColor3ub(225, 190, 70);
-    glLineWidth(2.0f);
-    glBegin(GL_LINES);
-        glVertex2f(-0.16f,-0.075f);
-        glVertex2f(-0.16f, 0.015f);
-        glVertex2f( 0.00f,-0.075f);
-        glVertex2f( 0.00f, 0.015f);
-        glVertex2f( 0.16f,-0.075f);
-        glVertex2f( 0.16f, 0.015f);
-    glEnd();
-    glLineWidth(1.0f);
+Vec3 getCamForward() {
+    float yr = gCamYaw * PI / 180.0f;
+    float pr = gCamPitch * PI / 180.0f;
+    return normalize(Vec3(std::cos(yr) * std::cos(pr), std::sin(pr), std::sin(yr) * std::cos(pr)));
+}
 
-    // Pinwheel 1 - crisp 4-blade pinwheel (aspect-corrected)
-    glBegin(GL_TRIANGLES);
-        glColor3ub(255, 210, 25);
-        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.19f, 0.045f); glVertex2f(-0.16f, 0.065f);
-        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.13f, -0.015f); glVertex2f(-0.16f, -0.035f);
-        glColor3ub(225, 45, 45);
-        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.13f, 0.045f); glVertex2f(-0.12f, 0.015f);
-        glVertex2f(-0.16f, 0.015f); glVertex2f(-0.19f, -0.015f); glVertex2f(-0.20f, 0.015f);
+// ============================================================================
+// 6. SCENE RENDERING HELPERS (Shadow Pass + Lit Pass)
+// ============================================================================
+struct DrawContext {
+    bool depthOnly = false;
+    GLuint prog = 0;
+    GLint locModel = -1, locUseTex = -1, locTexScale = -1, locTexOffset = -1;
+    GLint locTint = -1, locAlpha = -1, locSpec = -1, locShin = -1, locEmis = -1;
 
-        // Pinwheel 2 - blue and red blades
-        glColor3ub(45, 150, 225);
-        glVertex2f(0.00f, 0.015f); glVertex2f(-0.03f, 0.045f); glVertex2f(0.00f, 0.065f);
-        glVertex2f(0.00f, 0.015f); glVertex2f(0.03f, -0.015f); glVertex2f(0.00f, -0.035f);
-        glColor3ub(220, 55, 55);
-        glVertex2f(0.00f, 0.015f); glVertex2f(0.03f, 0.045f); glVertex2f(0.04f, 0.015f);
-        glVertex2f(0.00f, 0.015f); glVertex2f(-0.03f, -0.015f); glVertex2f(-0.04f, 0.015f);
-
-        // Pinwheel 3 - yellow and red blades
-        glColor3ub(255, 210, 25);
-        glVertex2f(0.16f, 0.015f); glVertex2f(0.13f, 0.045f); glVertex2f(0.16f, 0.065f);
-        glVertex2f(0.16f, 0.015f); glVertex2f(0.19f, -0.015f); glVertex2f(0.16f, -0.035f);
-        glColor3ub(225, 45, 45);
-        glVertex2f(0.16f, 0.015f); glVertex2f(0.19f, 0.045f); glVertex2f(0.20f, 0.015f);
-        glVertex2f(0.16f, 0.015f); glVertex2f(0.13f, -0.015f); glVertex2f(0.12f, 0.015f);
-    glEnd();
-
-    // Pinwheel centers
-    glColor3ub(255, 230, 100);
-    circleFill(-0.16f, 0.015f, 0.010f);
-    circleFill( 0.00f, 0.015f, 0.010f);
-    circleFill( 0.16f, 0.015f, 0.010f);
-
-    // Roll-down shutter closes pinwheel stall at night
-    if (nightFactor > 0.01f) {
-        GLfloat sTop = 0.095f;
-        GLfloat sBot = 0.095f - 0.170f * nightFactor;
-        glColor3ub(92, 98, 108);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.25f, sTop);
-            glVertex2f( 0.25f, sTop);
-            glVertex2f( 0.25f, sBot);
-            glVertex2f(-0.25f, sBot);
-        glEnd();
-        glColor3ub(64, 70, 78);
-        glLineWidth(1.2f);
-        glBegin(GL_LINES);
-        for (GLfloat y = sTop - 0.026f; y > sBot + 0.008f; y -= 0.026f) {
-            glVertex2f(-0.25f, y); glVertex2f(0.25f, y);
+    void bindMaterial(GLuint tex, Vec3 tint, float sx = 1.0f, float sy = 1.0f,
+                      float spec = 0.25f, float shin = 24.0f,
+                      Vec3 emis = Vec3(0, 0, 0), float alpha = 1.0f,
+                      float ox = 0.0f, float oy = 0.0f) const {
+        if (depthOnly) return;
+        glUniform1i(locUseTex, tex != 0 ? 1 : 0);
+        if (tex != 0) {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, tex);
         }
-        glEnd();
-        glColor3ub(54, 58, 66);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.25f, sBot + 0.012f);
-            glVertex2f( 0.25f, sBot + 0.012f);
-            glVertex2f( 0.25f, sBot);
-            glVertex2f(-0.25f, sBot);
-        glEnd();
-        glLineWidth(1.0f);
-        if (nightFactor > 0.65f) {
-            glColor3ub(135, 32, 32);
-            glBegin(GL_QUADS);
-                glVertex2f(-0.095f, 0.030f); glVertex2f(0.095f, 0.030f);
-                glVertex2f( 0.095f,-0.025f); glVertex2f(-0.095f,-0.025f);
-            glEnd();
-            glColor3ub(240, 235, 225);
-            glRasterPos2f(-0.068f, -0.007f);
-            const char cls[] = "CLOSED";
-            for (int c = 0; cls[c] != '\0'; c++) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_10, cls[c]);
+        glUniform2f(locTexScale, sx, sy);
+        glUniform2f(locTexOffset, ox, oy);
+        glUniform3f(locTint, tint.x, tint.y, tint.z);
+        glUniform1f(locAlpha, alpha);
+        glUniform1f(locSpec, spec);
+        glUniform1f(locShin, shin);
+        glUniform3f(locEmis, emis.x, emis.y, emis.z);
+    }
+
+    void drawMesh(const Mesh& m, const Mat4& model) const {
+        glUniformMatrix4fv(locModel, 1, GL_FALSE, model.m);
+        m.draw();
+    }
+};
+
+void drawCottage3D(const DrawContext& dc, Vec3 pos, float yaw, Vec3 roofColor) {
+    Mat4 base = Mat4::translate(pos.x, pos.y, pos.z) * Mat4::rotateY(yaw);
+    float winGlow = gNight * 0.95f;
+
+    // Wall
+    dc.bindMaterial(gTex.brick, Vec3(1.0f, 1.0f, 1.0f), 2.0f, 1.5f, 0.1f, 8.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.1f, 0.0f) * Mat4::scale(2.8f, 2.2f, 2.2f));
+
+    // Pitched Roof
+    dc.bindMaterial(gTex.wood, roofColor, 3.0f, 2.0f, 0.2f, 16.0f);
+    dc.drawMesh(gPyramid, base * Mat4::translate(0.0f, 2.85f, 0.0f) * Mat4::rotateY(PI * 0.25f) * Mat4::scale(2.5f, 1.35f, 2.5f));
+
+    // Chimney
+    dc.bindMaterial(0, Vec3(0.62f, 0.32f, 0.24f), 1, 1, 0.1f, 8.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.7f, 3.1f, -0.4f) * Mat4::scale(0.32f, 0.9f, 0.32f));
+
+    // Door
+    dc.bindMaterial(gTex.wood, Vec3(0.75f, 0.55f, 0.38f), 1.0f, 1.5f, 0.2f, 16.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(-0.45f, 0.65f, 1.11f) * Mat4::scale(0.65f, 1.3f, 0.08f));
+
+    // Glowing Windows (front)
+    Vec3 winTint = lerp3(Vec3(0.72f, 0.88f, 0.98f), Vec3(1.0f, 0.85f, 0.42f), gNight);
+    dc.bindMaterial(0, winTint, 1, 1, 0.8f, 48.0f, Vec3(1.0f, 0.78f, 0.30f) * winGlow);
+    dc.drawMesh(gBox, base * Mat4::translate(0.58f, 1.25f, 1.11f) * Mat4::scale(0.62f, 0.62f, 0.08f));
+}
+
+void drawTree3D(const DrawContext& dc, Vec3 pos, float scale) {
+    Mat4 base = Mat4::translate(pos.x, pos.y, pos.z) * Mat4::scale(scale, scale, scale);
+    dc.bindMaterial(gTex.wood, Vec3(0.75f, 0.58f, 0.42f), 1.0f, 2.0f, 0.1f, 8.0f);
+    dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.85f, 0.0f) * Mat4::scale(0.28f, 1.7f, 0.28f));
+
+    dc.bindMaterial(gTex.grass, Vec3(0.72f, 0.96f, 0.68f), 2.0f, 2.0f, 0.12f, 12.0f);
+    dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 2.1f, 0.0f) * Mat4::scale(1.65f, 1.45f, 1.65f));
+    dc.drawMesh(gSphere, base * Mat4::translate(-0.55f, 1.85f, 0.35f) * Mat4::scale(1.1f, 1.0f, 1.1f));
+    dc.drawMesh(gSphere, base * Mat4::translate( 0.55f, 1.85f, -0.3f) * Mat4::scale(1.1f, 1.0f, 1.1f));
+}
+
+void drawStall3D(const DrawContext& dc, Vec3 pos, float yaw, GLuint roofTex,
+                 Vec3 shirtColor, int goodsType, const Vec3 bulbColors[6], float blinkPhase) {
+    Mat4 base = Mat4::translate(pos.x, pos.y, pos.z) * Mat4::rotateY(yaw);
+
+    // Wood Platform & Counter
+    dc.bindMaterial(gTex.wood, Vec3(0.86f, 0.72f, 0.58f), 2.0f, 1.0f, 0.2f, 16.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 0.08f, 0.0f) * Mat4::scale(3.4f, 0.16f, 2.2f));
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 0.55f, 0.78f) * Mat4::scale(3.1f, 0.90f, 0.42f));
+    dc.bindMaterial(gTex.wood, Vec3(1.05f, 0.88f, 0.72f), 2.0f, 1.0f, 0.3f, 24.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.02f, 0.80f) * Mat4::scale(3.3f, 0.12f, 0.65f));
+
+    // Back wall & side pillars
+    dc.bindMaterial(gTex.wood, Vec3(0.95f, 0.82f, 0.65f), 2.0f, 2.0f, 0.15f, 12.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.35f, -0.88f) * Mat4::scale(3.1f, 2.5f, 0.14f));
+    dc.drawMesh(gBox, base * Mat4::translate(-1.52f, 1.35f,  0.80f) * Mat4::scale(0.18f, 2.5f, 0.18f));
+    dc.drawMesh(gBox, base * Mat4::translate( 1.52f, 1.35f,  0.80f) * Mat4::scale(0.18f, 2.5f, 0.18f));
+    dc.drawMesh(gBox, base * Mat4::translate(-1.52f, 1.35f, -0.82f) * Mat4::scale(0.18f, 2.5f, 0.18f));
+    dc.drawMesh(gBox, base * Mat4::translate( 1.52f, 1.35f, -0.82f) * Mat4::scale(0.18f, 2.5f, 0.18f));
+
+    // Striped Canopy Roof
+    dc.bindMaterial(roofTex, Vec3(1.0f, 1.0f, 1.0f), 2.5f, 1.0f, 0.25f, 24.0f);
+    dc.drawMesh(gPyramid, base * Mat4::translate(0.0f, 3.05f, 0.0f) * Mat4::rotateY(PI * 0.25f) * Mat4::scale(3.05f, 1.15f, 2.35f));
+
+    // Fascia board for bulbs
+    dc.bindMaterial(gTex.wood, Vec3(0.55f, 0.36f, 0.24f), 2.0f, 1.0f, 0.2f, 16.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 2.48f, 1.04f) * Mat4::scale(3.45f, 0.18f, 0.14f));
+
+    // Colorful Blinking Bulbs Above Stall (different colors per stall!)
+    for (int i = 0; i < 6; ++i) {
+        float bx = -1.25f + i * 0.50f;
+        float blink = 0.5f + 0.5f * std::sin(gTime * 5.2f + blinkPhase + i * 1.05f);
+        float glow = (0.35f + 0.85f * gNight) * (0.25f + 0.95f * blink);
+        Vec3 c = bulbColors[i];
+        dc.bindMaterial(0, c * 0.8f + Vec3(0.2f, 0.2f, 0.2f), 1, 1, 0.9f, 64.0f, c * glow * 1.4f);
+        dc.drawMesh(gSphere, base * Mat4::translate(bx, 2.46f, 1.14f) * Mat4::scale(0.14f, 0.14f, 0.14f));
+    }
+
+    // Shopkeeper inside (visible during day before shutter closes)
+    if (gNight < 0.85f) {
+        dc.bindMaterial(0, Vec3(0.94f, 0.74f, 0.56f), 1, 1, 0.2f, 16.0f);
+        dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.62f, 0.08f) * Mat4::scale(0.32f, 0.35f, 0.32f));
+        dc.bindMaterial(0, Vec3(0.12f, 0.10f, 0.09f), 1, 1, 0.2f, 16.0f);
+        dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.70f, 0.05f) * Mat4::scale(0.33f, 0.24f, 0.33f));
+        dc.bindMaterial(0, shirtColor, 1, 1, 0.2f, 16.0f);
+        dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.24f, 0.08f) * Mat4::scale(0.42f, 0.45f, 0.24f));
+    }
+
+    // Goods on Counter
+    for (int g = -1; g <= 1; ++g) {
+        float gx = g * 0.72f;
+        if (goodsType == 0) { // Clay pots
+            dc.bindMaterial(0, Vec3(0.72f, 0.35f, 0.18f), 1, 1, 0.35f, 24.0f);
+            dc.drawMesh(gSphere, base * Mat4::translate(gx, 1.24f, 0.82f) * Mat4::scale(0.32f, 0.34f, 0.32f));
+            dc.drawMesh(gCyl,    base * Mat4::translate(gx, 1.42f, 0.82f) * Mat4::scale(0.14f, 0.10f, 0.14f));
+        } else if (goodsType == 1) { // Sweet jars
+            Vec3 jc = (g == -1) ? Vec3(0.92f, 0.28f, 0.28f) : (g == 0 ? Vec3(0.96f, 0.78f, 0.18f) : Vec3(0.24f, 0.68f, 0.90f));
+            dc.bindMaterial(0, jc, 1, 1, 0.7f, 48.0f);
+            dc.drawMesh(gCyl, base * Mat4::translate(gx, 1.24f, 0.82f) * Mat4::scale(0.26f, 0.32f, 0.26f));
+            dc.bindMaterial(0, Vec3(0.35f, 0.22f, 0.14f), 1, 1, 0.3f, 16.0f);
+            dc.drawMesh(gCyl, base * Mat4::translate(gx, 1.42f, 0.82f) * Mat4::scale(0.22f, 0.06f, 0.22f));
+        } else { // Pinwheels
+            dc.bindMaterial(0, Vec3(0.88f, 0.74f, 0.28f), 1, 1, 0.2f, 16.0f);
+            dc.drawMesh(gCyl, base * Mat4::translate(gx, 1.34f, 0.82f) * Mat4::scale(0.04f, 0.56f, 0.04f));
+            Mat4 pw = base * Mat4::translate(gx, 1.60f, 0.85f) * Mat4::rotateZ(gTime * 1.8f + g);
+            dc.bindMaterial(0, Vec3(0.98f, 0.82f, 0.12f), 1, 1, 0.4f, 32.0f);
+            dc.drawMesh(gBox, pw * Mat4::scale(0.34f, 0.08f, 0.03f));
+            dc.bindMaterial(0, Vec3(0.90f, 0.20f, 0.26f), 1, 1, 0.4f, 32.0f);
+            dc.drawMesh(gBox, pw * Mat4::scale(0.08f, 0.34f, 0.03f));
         }
     }
 
-    glPopMatrix();
+    // Animated Roll-Down Metal Shutter at Night (No shop open at night!)
+    if (gNight > 0.02f) {
+        float shH = 1.48f * gNight;
+        float shCenterY = 2.48f - shH * 0.5f;
+        dc.bindMaterial(0, Vec3(0.36f, 0.39f, 0.44f), 1, 1, 0.5f, 32.0f);
+        dc.drawMesh(gBox, base * Mat4::translate(0.0f, shCenterY, 0.96f) * Mat4::scale(2.96f, shH, 0.08f));
+
+        if (gNight > 0.60f) {
+            dc.bindMaterial(gTex.closedSign, Vec3(1.0f, 1.0f, 1.0f), 1, 1, 0.3f, 24.0f, Vec3(0.25f, 0.05f, 0.05f) * gNight);
+            dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.75f, 1.02f) * Mat4::scale(1.15f, 0.42f, 0.04f));
+        }
+    }
 }
 
+void drawEntryGate3D(const DrawContext& dc) {
+    Mat4 base = Mat4::translate(0.0f, 0.0f, 1.2f);
+    // Stone Bases
+    dc.bindMaterial(gTex.stone, Vec3(0.82f, 0.78f, 0.74f), 1.5f, 1.5f, 0.15f, 12.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(-2.45f, 0.25f, 0.0f) * Mat4::scale(0.75f, 0.50f, 0.75f));
+    dc.drawMesh(gBox, base * Mat4::translate( 2.45f, 0.25f, 0.0f) * Mat4::scale(0.75f, 0.50f, 0.75f));
 
+    // Tall Timber Pillars
+    dc.bindMaterial(gTex.wood, Vec3(0.95f, 0.80f, 0.64f), 1.0f, 3.0f, 0.2f, 16.0f);
+    dc.drawMesh(gCyl, base * Mat4::translate(-2.45f, 2.25f, 0.0f) * Mat4::scale(0.46f, 3.7f, 0.46f));
+    dc.drawMesh(gCyl, base * Mat4::translate( 2.45f, 2.25f, 0.0f) * Mat4::scale(0.46f, 3.7f, 0.46f));
 
-// House-1 and House-2
-// C++ OpenGL / GLUT
+    // Finial Caps
+    dc.bindMaterial(0, Vec3(0.86f, 0.64f, 0.24f), 1, 1, 0.6f, 32.0f);
+    dc.drawMesh(gSphere, base * Mat4::translate(-2.45f, 4.22f, 0.0f) * Mat4::scale(0.55f, 0.55f, 0.55f));
+    dc.drawMesh(gSphere, base * Mat4::translate( 2.45f, 4.22f, 0.0f) * Mat4::scale(0.55f, 0.55f, 0.55f));
 
-void house1()
-{
-    // House-1 Body
-    glColor3f(0.98f, 0.85f, 0.62f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.18f, -0.12f);
-        glVertex2f(-0.18f,  0.00f);
-        glVertex2f(-0.34f,  0.00f);
-        glVertex2f(-0.34f, -0.12f);
-    glEnd();
+    // Crossbeam + Textured Banner Sign
+    dc.bindMaterial(gTex.wood, Vec3(0.85f, 0.68f, 0.52f), 3.0f, 1.0f, 0.2f, 16.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 3.85f, 0.0f) * Mat4::scale(5.4f, 0.24f, 0.28f));
 
-    // Subtle eave shadow
-    glColor3f(0.86f, 0.72f, 0.50f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.18f, -0.015f);
-        glVertex2f(-0.18f,  0.00f);
-        glVertex2f(-0.34f,  0.00f);
-        glVertex2f(-0.34f, -0.015f);
-    glEnd();
+    dc.bindMaterial(gTex.banner, Vec3(1.0f, 1.0f, 1.0f), 1.0f, 1.0f, 0.2f, 16.0f, Vec3(0.18f, 0.14f, 0.08f) * gNight);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 3.22f, 0.02f) * Mat4::scale(4.4f, 0.92f, 0.14f));
 
-    // House-1 Door + frame
-    glColor3f(0.45f, 0.27f, 0.14f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.218f, -0.12f);
-        glVertex2f(-0.218f, -0.056f);
-        glVertex2f(-0.262f, -0.056f);
-        glVertex2f(-0.262f, -0.12f);
-    glEnd();
-    glColor3f(0.58f, 0.36f, 0.19f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.222f, -0.12f);
-        glVertex2f(-0.222f, -0.060f);
-        glVertex2f(-0.258f, -0.060f);
-        glVertex2f(-0.258f, -0.12f);
-    glEnd();
-
-    // House-1 Window with panes
-    glColor3f(0.45f, 0.27f, 0.14f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.278f, -0.082f);
-        glVertex2f(-0.278f, -0.038f);
-        glVertex2f(-0.322f, -0.038f);
-        glVertex2f(-0.322f, -0.082f);
-    glEnd();
-    glColor3f(0.75f, 0.90f, 0.98f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.282f, -0.078f);
-        glVertex2f(-0.282f, -0.042f);
-        glVertex2f(-0.318f, -0.042f);
-        glVertex2f(-0.318f, -0.078f);
-    glEnd();
-    glColor3f(0.45f, 0.27f, 0.14f);
-    glBegin(GL_LINES);
-        glVertex2f(-0.300f, -0.078f); glVertex2f(-0.300f, -0.042f);
-        glVertex2f(-0.318f, -0.060f); glVertex2f(-0.282f, -0.060f);
-    glEnd();
-
-    // House-1 Roof with highlight ridge
-    glColor3f(0.58f, 0.38f, 0.22f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.16f, 0.00f);
-        glVertex2f(-0.22f, 0.08f);
-        glVertex2f(-0.32f, 0.08f);
-        glVertex2f(-0.36f, 0.00f);
-    glEnd();
-    glColor3f(0.68f, 0.46f, 0.28f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.19f, 0.04f);
-        glVertex2f(-0.22f, 0.08f);
-        glVertex2f(-0.32f, 0.08f);
-        glVertex2f(-0.34f, 0.04f);
-    glEnd();
+    // Decorative Blinking Lights Around the Entrance Gate (Arch + Pillars)
+    static const Vec3 archColors[4] = {
+        {1.0f, 0.25f, 0.25f}, {1.0f, 0.88f, 0.20f}, {0.25f, 0.92f, 0.45f}, {0.28f, 0.72f, 1.0f}
+    };
+    for (int i = 0; i < 11; ++i) {
+        float bx = -2.25f + i * 0.45f;
+        float by = 3.98f + 0.30f * std::sin(PI * i / 10.0f);
+        float blink = 0.5f + 0.5f * std::sin(gTime * 4.8f + i * 0.7f);
+        float glow = (0.35f + 0.95f * gNight) * (0.30f + 0.90f * blink);
+        Vec3 c = archColors[i % 4];
+        dc.bindMaterial(0, c * 0.8f + Vec3(0.2f, 0.2f, 0.2f), 1, 1, 0.9f, 64.0f, c * glow * 1.5f);
+        dc.drawMesh(gSphere, base * Mat4::translate(bx, by, 0.18f) * Mat4::scale(0.15f, 0.15f, 0.15f));
+    }
+    // Pillar vertical string bulbs
+    for (int side = -1; side <= 1; side += 2) {
+        for (int p = 0; p < 4; ++p) {
+            float py = 1.2f + p * 0.75f;
+            float blink = 0.5f + 0.5f * std::sin(gTime * 5.5f + p * 1.2f + (side > 0 ? 1.5f : 0.0f));
+            float glow = (0.35f + 0.95f * gNight) * (0.35f + 0.85f * blink);
+            Vec3 c = archColors[(p + (side > 0 ? 1 : 0)) % 4];
+            dc.bindMaterial(0, c, 1, 1, 0.9f, 64.0f, c * glow * 1.4f);
+            dc.drawMesh(gSphere, base * Mat4::translate(side * 2.45f, py, 0.26f) * Mat4::scale(0.13f, 0.13f, 0.13f));
+        }
+    }
 }
 
-void house2()
-{
-    // House-2 Body
-    glColor3f(0.98f, 0.85f, 0.62f);
-    glBegin(GL_QUADS);
-        glVertex2f( 0.08f, -0.10f);
-        glVertex2f( 0.08f,  0.00f);
-        glVertex2f(-0.04f,  0.00f);
-        glVertex2f(-0.04f, -0.10f);
-    glEnd();
+void drawFerrisWheel3D(const DrawContext& dc) {
+    Vec3 center(7.4f, 4.4f, -3.5f);
+    float radius = 3.4f;
+    Mat4 base = Mat4::translate(center.x, 0.0f, center.z);
 
-    // Subtle eave shadow
-    glColor3f(0.86f, 0.72f, 0.50f);
-    glBegin(GL_QUADS);
-        glVertex2f( 0.08f, -0.012f);
-        glVertex2f( 0.08f,  0.00f);
-        glVertex2f(-0.04f,  0.00f);
-        glVertex2f(-0.04f, -0.012f);
-    glEnd();
+    // Concrete Fairground Base
+    dc.bindMaterial(gTex.stone, Vec3(0.80f, 0.76f, 0.72f), 2.5f, 1.5f, 0.2f, 16.0f);
+    dc.drawMesh(gBox, base * Mat4::translate(0.0f, 0.15f, 0.0f) * Mat4::scale(4.6f, 0.30f, 3.0f));
 
-    // House-2 Door
-    glColor3f(0.45f, 0.27f, 0.14f);
-    glBegin(GL_QUADS);
-        glVertex2f(0.042f, -0.10f);
-        glVertex2f(0.042f, -0.038f);
-        glVertex2f(-0.002f, -0.038f);
-        glVertex2f(-0.002f, -0.10f);
-    glEnd();
-    glColor3f(0.58f, 0.36f, 0.19f);
-    glBegin(GL_QUADS);
-        glVertex2f(0.038f, -0.10f);
-        glVertex2f(0.038f, -0.042f);
-        glVertex2f(0.002f, -0.042f);
-        glVertex2f(0.002f, -0.10f);
-    glEnd();
+    // Four A-Frame Support Legs (front & back pairs)
+    dc.bindMaterial(0, Vec3(0.48f, 0.30f, 0.18f), 1, 1, 0.45f, 32.0f);
+    for (int zSide = -1; zSide <= 1; zSide += 2) {
+        float zOff = zSide * 0.85f;
+        for (int xSide = -1; xSide <= 1; xSide += 2) {
+            float tilt = xSide * 0.42f;
+            Mat4 leg = base * Mat4::translate(xSide * 0.95f, 2.3f, zOff) * Mat4::rotateZ(tilt) * Mat4::scale(0.24f, 4.75f, 0.24f);
+            dc.drawMesh(gBox, leg);
+        }
+        // Horizontal cross brace
+        dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.6f, zOff) * Mat4::scale(2.6f, 0.18f, 0.18f));
+    }
 
-    // House-2 Windows with panes
-    glColor3f(0.45f, 0.27f, 0.14f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.010f, -0.044f);
-        glVertex2f(-0.010f, -0.012f);
-        glVertex2f(-0.034f, -0.012f);
-        glVertex2f(-0.034f, -0.044f);
+    // Main Axle
+    dc.bindMaterial(0, Vec3(0.84f, 0.62f, 0.24f), 1, 1, 0.8f, 48.0f);
+    dc.drawMesh(gCyl, Mat4::translate(center.x, center.y, center.z) * Mat4::rotateX(PI * 0.5f) * Mat4::scale(0.55f, 2.2f, 0.55f));
 
-        glVertex2f(0.074f, -0.044f);
-        glVertex2f(0.074f, -0.012f);
-        glVertex2f(0.050f, -0.012f);
-        glVertex2f(0.050f, -0.044f);
-    glEnd();
-    glColor3f(0.75f, 0.90f, 0.98f);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.013f, -0.041f);
-        glVertex2f(-0.013f, -0.015f);
-        glVertex2f(-0.031f, -0.015f);
-        glVertex2f(-0.031f, -0.041f);
+    // Rotating Double Rims + Spokes + Hub
+    Mat4 wheelRot = Mat4::translate(center.x, center.y, center.z) * Mat4::rotateZ(gWheelAngle);
+    for (int zSide = -1; zSide <= 1; zSide += 2) {
+        float zOff = zSide * 0.52f;
+        dc.bindMaterial(0, Vec3(0.56f, 0.36f, 0.20f), 1, 1, 0.55f, 32.0f);
+        dc.drawMesh(gTorus, wheelRot * Mat4::translate(0.0f, 0.0f, zOff) * Mat4::scale(radius, radius, 1.0f));
+        dc.bindMaterial(0, Vec3(0.75f, 0.54f, 0.28f), 1, 1, 0.55f, 32.0f);
+        dc.drawMesh(gTorus, wheelRot * Mat4::translate(0.0f, 0.0f, zOff) * Mat4::scale(radius * 0.62f, radius * 0.62f, 1.0f));
 
-        glVertex2f(0.071f, -0.041f);
-        glVertex2f(0.071f, -0.015f);
-        glVertex2f(0.053f, -0.015f);
-        glVertex2f(0.053f, -0.041f);
-    glEnd();
+        // 8 Radial Spokes
+        for (int k = 0; k < 8; ++k) {
+            float a = k * PI / 4.0f;
+            Mat4 sp = wheelRot * Mat4::translate(0.0f, 0.0f, zOff) * Mat4::rotateZ(a) * Mat4::translate(radius * 0.5f, 0.0f, 0.0f) * Mat4::scale(radius, 0.09f, 0.09f);
+            dc.drawMesh(gBox, sp);
+        }
+    }
 
-    // House-2 Roof with highlight ridge
-    glColor3f(0.58f, 0.38f, 0.22f);
-    glBegin(GL_QUADS);
-        glVertex2f( 0.10f, 0.00f);
-        glVertex2f( 0.06f, 0.06f);
-        glVertex2f(-0.04f, 0.06f);
-        glVertex2f(-0.06f, 0.00f);
-    glEnd();
-    glColor3f(0.68f, 0.46f, 0.28f);
-    glBegin(GL_QUADS);
-        glVertex2f( 0.08f, 0.03f);
-        glVertex2f( 0.06f, 0.06f);
-        glVertex2f(-0.04f, 0.06f);
-        glVertex2f(-0.05f, 0.03f);
-    glEnd();
+    // 8 Upright Hanging Gondola Cabins
+    for (int k = 0; k < 8; ++k) {
+        float a = gWheelAngle + k * PI / 4.0f;
+        Vec3 pinPos(center.x + radius * std::cos(a), center.y + radius * std::sin(a), center.z);
+        Mat4 cab = Mat4::translate(pinPos.x, pinPos.y, pinPos.z);
+
+        // Crossbar & Hanger Rods
+        dc.bindMaterial(0, Vec3(0.35f, 0.24f, 0.15f), 1, 1, 0.4f, 24.0f);
+        dc.drawMesh(gCyl, cab * Mat4::rotateX(PI * 0.5f) * Mat4::scale(0.10f, 1.15f, 0.10f));
+        dc.drawMesh(gCyl, cab * Mat4::translate(-0.24f, -0.26f, 0.0f) * Mat4::scale(0.05f, 0.52f, 0.05f));
+        dc.drawMesh(gCyl, cab * Mat4::translate( 0.24f, -0.26f, 0.0f) * Mat4::scale(0.05f, 0.52f, 0.05f));
+
+        // Gondola Roof
+        Vec3 roofCol = (k % 2 == 0) ? Vec3(0.20f, 0.54f, 0.78f) : Vec3(0.86f, 0.30f, 0.26f);
+        dc.bindMaterial(0, roofCol, 1, 1, 0.4f, 24.0f);
+        dc.drawMesh(gPyramid, cab * Mat4::translate(0.0f, -0.18f, 0.0f) * Mat4::rotateY(PI * 0.25f) * Mat4::scale(0.75f, 0.34f, 0.75f));
+
+        // Gondola Basket (with warm lantern glow at night)
+        Vec3 lantern = Vec3(1.0f, 0.85f, 0.42f) * (gNight * 0.65f);
+        dc.bindMaterial(0, Vec3(0.95f, 0.75f, 0.32f), 1, 1, 0.35f, 24.0f, lantern);
+        dc.drawMesh(gBox, cab * Mat4::translate(0.0f, -0.62f, 0.0f) * Mat4::scale(0.56f, 0.42f, 0.54f));
+    }
 }
 
+void drawFountain3D(const DrawContext& dc, Vec3 pos) {
+    Mat4 base = Mat4::translate(pos.x, pos.y, pos.z);
+
+    // Outer Circular Stone Pool Wall & Floor
+    dc.bindMaterial(gTex.stone, Vec3(0.85f, 0.82f, 0.78f), 4.0f, 1.0f, 0.25f, 24.0f);
+    dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.08f, 0.0f) * Mat4::scale(3.6f, 0.16f, 3.6f));
+    dc.drawMesh(gTorus, base * Mat4::translate(0.0f, 0.32f, 0.0f) * Mat4::rotateX(PI * 0.5f) * Mat4::scale(1.80f, 1.80f, 1.0f));
+
+    // Animated Circular Water Surface inside Pool
+    dc.bindMaterial(gTex.water, Vec3(0.90f, 0.96f, 1.0f), 2.5f, 2.5f, 0.90f, 64.0f,
+                    Vec3(0.08f, 0.24f, 0.36f) * gNight, 0.88f, gTime * 0.15f, -gTime * 0.12f);
+    dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.26f, 0.0f) * Mat4::scale(3.38f, 0.06f, 3.38f));
+
+    // Central Tiered Stone Pedestal & Upper Basin
+    dc.bindMaterial(gTex.stone, Vec3(0.90f, 0.88f, 0.84f), 2.0f, 1.5f, 0.3f, 24.0f);
+    dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.55f, 0.0f) * Mat4::scale(0.65f, 0.85f, 0.65f));
+    dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.98f, 0.0f) * Mat4::scale(1.45f, 0.16f, 1.45f));
+    dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 1.28f, 0.0f) * Mat4::scale(0.32f, 0.55f, 0.32f));
+    dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.60f, 0.0f) * Mat4::scale(0.34f, 0.34f, 0.34f));
+}
+
+void drawVisitor3D(const DrawContext& dc, Vec3 pos, float dirX, float scale,
+                   Vec3 shirtCol, int style, float phase) {
+    float yaw = (dirX >= 0.0f) ? PI * 0.5f : -PI * 0.5f;
+    float legSwing = std::sin(phase) * 0.42f;
+    float armSwing = -std::sin(phase) * 0.35f;
+    bool wearRaincoat = (style == 2 && gRain > 0.15f);
+    bool holdUmbrella = (style != 2 && gRain > 0.10f);
+
+    Mat4 base = Mat4::translate(pos.x, pos.y + 0.03f * std::fabs(std::sin(phase)), pos.z)
+              * Mat4::scale(scale, scale, scale)
+              * Mat4::rotateY(yaw);
+
+    // Legs / Sari skirt
+    if (style == 1) {
+        dc.bindMaterial(0, Vec3(0.56f, 0.11f, 0.74f), 1, 1, 0.25f, 16.0f);
+        dc.drawMesh(gCone, base * Mat4::translate(0.0f, 0.48f, 0.0f) * Mat4::scale(0.46f, 0.92f, 0.42f));
+        dc.bindMaterial(0, Vec3(0.96f, 0.78f, 0.18f), 1, 1, 0.5f, 32.0f);
+        dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.05f, 0.0f) * Mat4::scale(0.46f, 0.07f, 0.42f));
+    } else {
+        for (int s = -1; s <= 1; s += 2) {
+            float swing = (s < 0) ? legSwing : -legSwing;
+            Mat4 leg = base * Mat4::translate(s * 0.11f, 0.72f, 0.0f) * Mat4::rotateX(swing);
+            dc.bindMaterial(0, Vec3(0.16f, 0.24f, 0.46f), 1, 1, 0.2f, 12.0f);
+            dc.drawMesh(gBox, leg * Mat4::translate(0.0f, -0.32f, 0.0f) * Mat4::scale(0.16f, 0.62f, 0.16f));
+            Vec3 bootCol = wearRaincoat ? Vec3(0.94f, 0.68f, 0.08f) : Vec3(0.14f, 0.11f, 0.09f);
+            dc.bindMaterial(0, bootCol, 1, 1, 0.35f, 24.0f);
+            dc.drawMesh(gBox, leg * Mat4::translate(0.0f, -0.64f, 0.04f) * Mat4::scale(0.17f, 0.12f, 0.24f));
+        }
+    }
+
+    // Torso (or Kid's Yellow Raincoat)
+    if (wearRaincoat) {
+        dc.bindMaterial(0, Vec3(0.98f, 0.76f, 0.08f), 1, 1, 0.55f, 36.0f);
+        dc.drawMesh(gCyl, base * Mat4::translate(0.0f, 0.94f, 0.0f) * Mat4::scale(0.46f, 0.66f, 0.34f));
+    } else {
+        dc.bindMaterial(0, shirtCol, 1, 1, 0.2f, 16.0f);
+        dc.drawMesh(gBox, base * Mat4::translate(0.0f, 1.04f, 0.0f) * Mat4::scale(0.40f, 0.58f, 0.24f));
+    }
+
+    // Head & Hair (plus Raincoat Hood for Kid)
+    dc.bindMaterial(0, Vec3(0.92f, 0.71f, 0.53f), 1, 1, 0.25f, 16.0f);
+    dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.50f, 0.0f) * Mat4::scale(0.32f, 0.34f, 0.32f));
+    dc.bindMaterial(0, Vec3(0.11f, 0.09f, 0.08f), 1, 1, 0.25f, 16.0f);
+    dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.57f, -0.02f) * Mat4::scale(0.33f, 0.24f, 0.33f));
+    if (style == 1) {
+        dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.54f, -0.18f) * Mat4::scale(0.15f, 0.15f, 0.15f));
+    }
+    if (wearRaincoat) {
+        dc.bindMaterial(0, Vec3(0.96f, 0.72f, 0.06f), 1, 1, 0.55f, 32.0f);
+        dc.drawMesh(gSphere, base * Mat4::translate(0.0f, 1.52f, -0.04f) * Mat4::scale(0.39f, 0.38f, 0.38f));
+    }
+
+    // Arms (Right arm raised to hold 3D umbrella if raining)
+    for (int s = -1; s <= 1; s += 2) {
+        float swing = (s > 0 && holdUmbrella) ? -0.85f : (s < 0 ? armSwing : -armSwing);
+        Mat4 arm = base * Mat4::translate(s * 0.26f, 1.26f, 0.0f) * Mat4::rotateX(swing);
+        dc.bindMaterial(0, wearRaincoat ? Vec3(0.98f, 0.76f, 0.08f) : shirtCol, 1, 1, 0.25f, 16.0f);
+        dc.drawMesh(gBox, arm * Mat4::translate(0.0f, -0.16f, 0.0f) * Mat4::scale(0.12f, 0.32f, 0.12f));
+        dc.bindMaterial(0, Vec3(0.92f, 0.71f, 0.53f), 1, 1, 0.2f, 16.0f);
+        dc.drawMesh(gSphere, arm * Mat4::translate(0.0f, -0.35f, 0.0f) * Mat4::scale(0.11f, 0.11f, 0.11f));
+
+        // 3D Umbrella held by adult visitors when raining
+        if (s > 0 && holdUmbrella) {
+            float umbOpen = clampf((gRain - 0.10f) / 0.90f, 0.0f, 1.0f);
+            Mat4 umb = base * Mat4::translate(0.22f, 1.22f, 0.20f);
+            dc.bindMaterial(0, Vec3(0.22f, 0.18f, 0.15f), 1, 1, 0.4f, 24.0f);
+            dc.drawMesh(gCyl, umb * Mat4::translate(0.0f, 0.46f, 0.0f) * Mat4::scale(0.035f, 1.05f, 0.035f));
+            GLuint umbTex = (style == 1) ? gTex.stripeRed : gTex.stripePurple;
+            Vec3 umbTint = (style == 1) ? Vec3(1.0f, 0.92f, 0.95f) : Vec3(0.65f, 0.85f, 1.0f);
+            dc.bindMaterial(umbTex, umbTint, 2.0f, 1.0f, 0.35f, 24.0f);
+            dc.drawMesh(gCone, umb * Mat4::translate(0.0f, 0.98f, 0.0f) * Mat4::scale(1.22f * umbOpen, 0.38f, 1.22f * umbOpen));
+        }
+    }
+}
+
+void drawSceneGeometry(const DrawContext& dc) {
+    // 1. Lush Village Meadow Ground
+    dc.bindMaterial(gTex.grass, Vec3(0.94f, 1.0f, 0.90f), 28.0f, 28.0f, 0.05f, 8.0f);
+    dc.drawMesh(gPlane, Mat4::translate(0.0f, 0.0f, -2.0f));
+
+    // 2. Cobblestone Fairground Plaza & Promenade
+    dc.bindMaterial(gTex.stone, Vec3(1.0f, 0.95f, 0.90f), 9.0f, 9.0f, 0.15f, 16.0f);
+    dc.drawMesh(gBox, Mat4::translate(0.0f, 0.01f, 3.8f) * Mat4::scale(18.0f, 0.04f, 11.5f));
+    dc.drawMesh(gBox, Mat4::translate(0.0f, 0.01f, -1.8f) * Mat4::scale(5.6f, 0.04f, 6.0f));
+
+    // 3. Calm Winding Village River behind the fairground
+    dc.bindMaterial(gTex.water, Vec3(0.92f, 0.98f, 1.0f), 8.0f, 1.5f, 0.85f, 64.0f,
+                    Vec3(0.04f, 0.12f, 0.22f) * gNight, 0.90f, gTime * 0.06f, 0.0f);
+    dc.drawMesh(gBox, Mat4::translate(0.0f, 0.015f, -7.8f) * Mat4::scale(48.0f, 0.03f, 2.8f));
+
+    // 4. Rolling Background Hills
+    dc.bindMaterial(gTex.grass, Vec3(0.62f, 0.82f, 0.56f), 6.0f, 3.0f, 0.05f, 8.0f);
+    dc.drawMesh(gSphere, Mat4::translate(-13.0f, -0.6f, -15.5f) * Mat4::scale(14.0f, 6.5f, 8.0f));
+    dc.drawMesh(gSphere, Mat4::translate( -2.0f, -0.8f, -17.0f) * Mat4::scale(16.0f, 7.6f, 9.0f));
+    dc.drawMesh(gSphere, Mat4::translate( 11.0f, -0.6f, -15.5f) * Mat4::scale(15.0f, 6.8f, 8.5f));
+
+    // 5. Village Cottages & Trees
+    drawCottage3D(dc, Vec3(-8.5f, 0.0f, -11.2f), 0.25f, Vec3(0.84f, 0.38f, 0.26f));
+    drawCottage3D(dc, Vec3(-3.8f, 0.0f, -11.8f), -0.15f, Vec3(0.68f, 0.44f, 0.26f));
+    drawTree3D(dc, Vec3(-11.4f, 0.0f, -10.5f), 1.25f);
+    drawTree3D(dc, Vec3( -6.1f, 0.0f, -11.2f), 1.05f);
+    drawTree3D(dc, Vec3( -1.2f, 0.0f, -11.6f), 1.15f);
+    drawTree3D(dc, Vec3(  3.2f, 0.0f, -11.2f), 1.20f);
+    drawTree3D(dc, Vec3( 11.5f, 0.0f, -10.0f), 1.30f);
+
+    // 6. Entry Gate & Decorative Blinking Lights
+    drawEntryGate3D(dc);
+
+    // 7. Animated Water Fountain near the Carnival Entrance
+    drawFountain3D(dc, Vec3(0.0f, 0.02f, 5.2f));
+
+    // 8. Three Different Colored Stalls with Blinking Bulbs & Night Shutters
+    static const Vec3 stall1Bulbs[6] = {
+        {1.0f, 0.85f, 0.15f}, {1.0f, 0.35f, 0.15f}, {1.0f, 0.92f, 0.35f},
+        {1.0f, 0.45f, 0.15f}, {1.0f, 0.85f, 0.15f}, {1.0f, 0.30f, 0.20f}
+    };
+    static const Vec3 stall2Bulbs[6] = {
+        {0.20f, 0.95f, 0.85f}, {0.95f, 0.30f, 0.85f}, {0.35f, 0.98f, 0.42f},
+        {0.20f, 0.95f, 0.85f}, {0.95f, 0.30f, 0.85f}, {0.35f, 0.98f, 0.42f}
+    };
+    static const Vec3 stall3Bulbs[6] = {
+        {0.78f, 0.32f, 1.0f}, {0.28f, 0.70f, 1.0f}, {1.0f, 0.90f, 0.22f},
+        {0.78f, 0.32f, 1.0f}, {0.28f, 0.70f, 1.0f}, {1.0f, 0.90f, 0.22f}
+    };
+    drawStall3D(dc, Vec3(-6.2f, 0.02f, 0.8f),  0.22f, gTex.stripeRed,    Vec3(0.82f, 0.26f, 0.56f), 0, stall1Bulbs, 0.0f);
+    drawStall3D(dc, Vec3( 5.8f, 0.02f, 0.8f), -0.22f, gTex.stripeTeal,   Vec3(0.18f, 0.62f, 0.38f), 1, stall2Bulbs, 1.7f);
+    drawStall3D(dc, Vec3( 8.2f, 0.02f, 3.8f), -0.58f, gTex.stripePurple, Vec3(0.16f, 0.38f, 0.92f), 2, stall3Bulbs, 3.1f);
+
+    // 9. Rotating 3D Ferris Wheel
+    drawFerrisWheel3D(dc);
+
+    // 10. Vintage Lamp Posts flanking the Fountain Plaza
+    for (int side = -1; side <= 1; side += 2) {
+        Vec3 lp(side * 3.4f, 0.02f, 4.4f);
+        dc.bindMaterial(0, Vec3(0.18f, 0.20f, 0.24f), 1, 1, 0.5f, 32.0f);
+        dc.drawMesh(gCyl, Mat4::translate(lp.x, 1.4f, lp.z) * Mat4::scale(0.12f, 2.8f, 0.12f));
+        dc.drawMesh(gCyl, Mat4::translate(lp.x, 0.14f, lp.z) * Mat4::scale(0.32f, 0.26f, 0.32f));
+        Vec3 lampGlow = Vec3(1.0f, 0.88f, 0.52f) * (0.12f + 1.3f * gNight);
+        dc.bindMaterial(0, Vec3(0.98f, 0.92f, 0.72f), 1, 1, 0.8f, 48.0f, lampGlow);
+        dc.drawMesh(gSphere, Mat4::translate(lp.x, 2.92f, lp.z) * Mat4::scale(0.34f, 0.34f, 0.34f));
+    }
+
+    // 11. Foreground Corner Picket Fences & Bushes
+    for (int side = -1; side <= 1; side += 2) {
+        float fx = side * 7.8f;
+        float fz = 8.4f;
+        dc.bindMaterial(gTex.wood, Vec3(0.82f, 0.60f, 0.42f), 1, 1, 0.2f, 16.0f);
+        dc.drawMesh(gBox, Mat4::translate(fx, 0.45f, fz) * Mat4::scale(3.2f, 0.10f, 0.08f));
+        dc.drawMesh(gBox, Mat4::translate(fx, 0.85f, fz) * Mat4::scale(3.2f, 0.10f, 0.08f));
+        for (int p = -1; p <= 1; ++p) {
+            dc.drawMesh(gBox, Mat4::translate(fx + p * 1.1f, 0.55f, fz) * Mat4::scale(0.18f, 1.1f, 0.12f));
+            dc.drawMesh(gPyramid, Mat4::translate(fx + p * 1.1f, 1.18f, fz) * Mat4::rotateY(PI * 0.25f) * Mat4::scale(0.19f, 0.22f, 0.19f));
+        }
+        // Bush & Flowers
+        dc.bindMaterial(gTex.grass, Vec3(0.45f, 0.82f, 0.38f), 2, 2, 0.1f, 8.0f);
+        dc.drawMesh(gSphere, Mat4::translate(fx - 0.5f, 0.50f, fz - 0.45f) * Mat4::scale(1.1f, 0.85f, 0.9f));
+        dc.drawMesh(gSphere, Mat4::translate(fx + 0.5f, 0.55f, fz - 0.45f) * Mat4::scale(1.2f, 0.95f, 0.9f));
+    }
+
+    // 12. Animated 3D Clouds & Flapping Birds
+    Vec3 cloudTint = lerp3(Vec3(0.98f, 0.98f, 1.0f), Vec3(0.32f, 0.38f, 0.52f), gNight);
+    cloudTint = lerp3(cloudTint, Vec3(0.65f, 0.70f, 0.76f), gRain * 0.5f);
+    dc.bindMaterial(0, cloudTint, 1, 1, 0.05f, 8.0f);
+    for (const auto& c : gClouds) {
+        Mat4 cm = Mat4::translate(c.x, c.y, c.z) * Mat4::scale(c.scale, c.scale, c.scale);
+        dc.drawMesh(gSphere, cm * Mat4::scale(2.4f, 1.25f, 1.4f));
+        dc.drawMesh(gSphere, cm * Mat4::translate(-1.1f, -0.15f, 0.2f) * Mat4::scale(1.5f, 0.95f, 1.2f));
+        dc.drawMesh(gSphere, cm * Mat4::translate( 1.1f, -0.15f, -0.1f) * Mat4::scale(1.6f, 1.00f, 1.2f));
+    }
+
+    dc.bindMaterial(0, Vec3(0.16f, 0.16f, 0.20f), 1, 1, 0.2f, 16.0f);
+    for (const auto& b : gBirds) {
+        float flap = 0.55f * std::sin(b.wingPhase);
+        Mat4 bm = Mat4::translate(b.x, b.y, b.z);
+        dc.drawMesh(gBox, bm * Mat4::scale(0.34f, 0.08f, 0.12f));
+        dc.drawMesh(gBox, bm * Mat4::translate(0.0f, 0.03f, 0.18f) * Mat4::rotateX(flap) * Mat4::scale(0.12f, 0.03f, 0.36f));
+        dc.drawMesh(gBox, bm * Mat4::translate(0.0f, 0.03f, -0.18f) * Mat4::rotateX(-flap) * Mat4::scale(0.12f, 0.03f, 0.36f));
+    }
+
+    // 13. Three Walking 3D Carnival Visitors (carrying umbrellas / raincoat in rain!)
+    drawVisitor3D(dc, Vec3(gHumanX[0], 0.02f, 6.9f), gHumanDir[0], 1.00f, Vec3(0.12f, 0.32f, 0.88f), 0, gWalkPhase);
+    drawVisitor3D(dc, Vec3(gHumanX[1], 0.02f, 7.6f), gHumanDir[1], 0.98f, Vec3(0.62f, 0.14f, 0.78f), 1, gWalkPhase + 1.2f);
+    drawVisitor3D(dc, Vec3(gHumanX[2], 0.02f, 6.7f), gHumanDir[2], 0.72f, Vec3(0.96f, 0.86f, 0.12f), 2, gWalkPhase * 1.15f + 2.4f);
+}
+
+// ============================================================================
+// 7. HUD RENDERING (2D Overlay Text & Control Strip)
+// ============================================================================
+void drawHudRect(float x, float y, float w, float h, Vec3 col, float a) {
+    glUniform1i(glGetUniformLocation(gHudProg, "uUseTex"), 0);
+    glUniform4f(glGetUniformLocation(gHudProg, "uRect"), x, y, w, h);
+    glUniform4f(glGetUniformLocation(gHudProg, "uColor"), col.x, col.y, col.z, a);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+}
+
+void drawHudText(float x, float y, float charW, float charH, const char* txt, Vec3 col) {
+    glUniform1i(glGetUniformLocation(gHudProg, "uUseTex"), 1);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, gTex.hudFont);
+    glUniform4f(glGetUniformLocation(gHudProg, "uColor"), col.x, col.y, col.z, 1.0f);
+    GLint locRect = glGetUniformLocation(gHudProg, "uRect");
+
+    // Note: hudFont was uploaded row 0 at top -> v=0..1 maps top-to-bottom per cell
+    float uStep = 1.0f / 16.0f;
+    float vStep = 1.0f / 4.0f;
+    for (int i = 0; txt[i] != '\0'; ++i) {
+        char ch = txt[i];
+        if (ch >= 'a' && ch <= 'z') ch = ch - 'a' + 'A';
+        int idx = ch - 32;
+        if (idx < 0 || idx >= 64) idx = 0;
+        float u0 = (idx % 16) * uStep;
+        float v0 = (idx / 16) * vStep;
+        float verts[] = {
+            0, 0, u0,          v0,
+            1, 0, u0 + uStep,  v0,
+            1, 1, u0 + uStep,  v0 + vStep,
+            0, 0, u0,          v0,
+            1, 1, u0 + uStep,  v0 + vStep,
+            0, 1, u0,          v0 + vStep
+        };
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
+        glUniform4f(locRect, x + i * charW, y, charW, charH);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    // Restore default full quad UVs
+    float defVerts[] = {
+        0,0, 0,1,  1,0, 1,1,  1,1, 1,0,
+        0,0, 0,1,  1,1, 1,0,  0,1, 0,0
+    };
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(defVerts), defVerts);
+}
+
+// ============================================================================
+// 8. DISPLAY, UPDATE, & INPUT CALLBACKS
+// ============================================================================
 void display() {
+    float aspect = static_cast<float>(gWidth) / std::max(gHeight, 1);
 
-   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    // Directional Sun/Moon Light
+    Vec3 sunDir = normalize(Vec3(-0.45f, -0.82f, -0.35f));
+    Vec3 moonDir = normalize(Vec3(0.40f, -0.78f, -0.45f));
+    Vec3 dirLightDir = normalize(lerp3(sunDir, moonDir, gNight));
+    Vec3 lightPos = dirLightDir * -24.0f;
+    Mat4 lightView = Mat4::lookAt(lightPos, Vec3(0.0f, 0.5f, 0.0f), Vec3(0.0f, 1.0f, 0.0f));
+    Mat4 lightProj = Mat4::ortho(-18.0f, 18.0f, -15.0f, 15.0f, 2.0f, 52.0f);
+    Mat4 lightSpace = lightProj * lightView;
 
-   glClear(GL_COLOR_BUFFER_BIT);
+    // ------------------------------------------------------------------------
+    // PASS 1: SHADOW MAP DEPTH PASS
+    // ------------------------------------------------------------------------
+    glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    glBindFramebuffer(GL_FRAMEBUFFER, gShadowFBO);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+    glUseProgram(gShadowProg);
+    glUniformMatrix4fv(glGetUniformLocation(gShadowProg, "uLightSpace"), 1, GL_FALSE, lightSpace.m);
 
-   glLoadIdentity();
+    DrawContext shadowDC;
+    shadowDC.depthOnly = true;
+    shadowDC.prog = gShadowProg;
+    shadowDC.locModel = glGetUniformLocation(gShadowProg, "uModel");
+    glCullFace(GL_FRONT);
+    drawSceneGeometry(shadowDC);
+    glCullFace(GL_BACK);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+    // ------------------------------------------------------------------------
+    // PASS 2: SKY GRADIENT + SUN/MOON + STARS
+    // ------------------------------------------------------------------------
+    glViewport(0, 0, gWidth, gHeight);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    float day = 1.0f - gNight;
+    Vec3 skyTop = lerp3(lerp3(Vec3(0.18f, 0.54f, 0.88f), Vec3(0.02f, 0.04f, 0.14f), gNight),
+                        Vec3(0.32f, 0.38f, 0.46f), gRain * 0.55f * day);
+    Vec3 skyHor = lerp3(lerp3(Vec3(0.86f, 0.90f, 0.92f), Vec3(0.10f, 0.16f, 0.32f), gNight),
+                        Vec3(0.50f, 0.56f, 0.64f), gRain * 0.55f * day);
 
-   GLfloat skyDay = 1.0f - nightFactor;
-   GLfloat skyMist = 0.35f * rainFactor * skyDay;
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glUseProgram(gSkyProg);
+    glUniform3f(glGetUniformLocation(gSkyProg, "uSkyTop"), skyTop.x, skyTop.y, skyTop.z);
+    glUniform3f(glGetUniformLocation(gSkyProg, "uSkyHorizon"), skyHor.x, skyHor.y, skyHor.z);
+    float celY = gIsNight ? (0.62f + 0.22f * gNight) : (0.84f - 0.32f * gNight);
+    float celVis = (gNight > 0.5f) ? gNight * (1.0f - 0.45f * gRain) : (1.0f - gNight) * (1.0f - 0.55f * gRain);
+    Vec3 celCol = (gNight > 0.5f) ? Vec3(0.95f, 0.97f, 1.0f) : Vec3(1.0f, 0.88f, 0.28f);
+    glUniform2f(glGetUniformLocation(gSkyProg, "uCelestialUV"), 0.84f, celY);
+    glUniform3f(glGetUniformLocation(gSkyProg, "uCelestialColor"), celCol.x, celCol.y, celCol.z);
+    glUniform1f(glGetUniformLocation(gSkyProg, "uCelestialAlpha"), celVis);
+    glUniform1f(glGetUniformLocation(gSkyProg, "uIsMoon"), gNight > 0.5f ? 1.0f : 0.0f);
+    glUniform1f(glGetUniformLocation(gSkyProg, "uTime"), gTime);
+    glUniform1f(glGetUniformLocation(gSkyProg, "uNightFactor"), gNight);
+    glUniform1f(glGetUniformLocation(gSkyProg, "uRainFactor"), gRain);
+    glUniform1f(glGetUniformLocation(gSkyProg, "uAspect"), aspect);
+    glBindVertexArray(gSkyVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
 
-   glBegin(GL_QUADS);
-        // Bottom Left
-        glColor3f(
-            (0.72f * skyDay + 0.09f * nightFactor) * (1.0f - skyMist) + 0.42f * skyMist,
-            (0.89f * skyDay + 0.14f * nightFactor) * (1.0f - skyMist) + 0.48f * skyMist,
-            (1.00f * skyDay + 0.30f * nightFactor) * (1.0f - skyMist) + 0.56f * skyMist
-        );
-        glVertex2f(-1.0f, -0.1f);
+    // ------------------------------------------------------------------------
+    // PASS 3: 3D PERSPECTIVE SCENE WITH PHONG LIGHTING, TEXTURES & SHADOWS
+    // ------------------------------------------------------------------------
+    Vec3 camFwd = getCamForward();
+    Mat4 view = Mat4::lookAt(gCamPos, gCamPos + camFwd, Vec3(0.0f, 1.0f, 0.0f));
+    Mat4 proj = Mat4::perspective(gCamFov * PI / 180.0f, aspect, 0.2f, 120.0f);
 
-        // Bottom Right
-        glColor3f(
-            (0.82f * skyDay + 0.11f * nightFactor) * (1.0f - skyMist) + 0.45f * skyMist,
-            (0.94f * skyDay + 0.17f * nightFactor) * (1.0f - skyMist) + 0.51f * skyMist,
-            (1.00f * skyDay + 0.34f * nightFactor) * (1.0f - skyMist) + 0.58f * skyMist
-        );
-        glVertex2f(1.0f, -0.1f);
+    glUseProgram(gSceneProg);
+    glUniformMatrix4fv(glGetUniformLocation(gSceneProg, "uView"), 1, GL_FALSE, view.m);
+    glUniformMatrix4fv(glGetUniformLocation(gSceneProg, "uProj"), 1, GL_FALSE, proj.m);
+    glUniformMatrix4fv(glGetUniformLocation(gSceneProg, "uLightSpace"), 1, GL_FALSE, lightSpace.m);
+    glUniform3f(glGetUniformLocation(gSceneProg, "uViewPos"), gCamPos.x, gCamPos.y, gCamPos.z);
+    glUniform3f(glGetUniformLocation(gSceneProg, "uDirLightDir"), dirLightDir.x, dirLightDir.y, dirLightDir.z);
 
-        // Top Right
-        glColor3f(
-            (0.35f * skyDay + 0.02f * nightFactor) * (1.0f - skyMist) + 0.30f * skyMist,
-            (0.70f * skyDay + 0.04f * nightFactor) * (1.0f - skyMist) + 0.36f * skyMist,
-            (0.95f * skyDay + 0.14f * nightFactor) * (1.0f - skyMist) + 0.44f * skyMist
-        );
-        glVertex2f(1.0f, 1.0f);
+    Vec3 dirCol = lerp3(Vec3(1.05f, 0.98f, 0.86f), Vec3(0.24f, 0.30f, 0.48f), gNight) * (1.0f - 0.35f * gRain);
+    Vec3 ambCol = lerp3(Vec3(0.40f, 0.42f, 0.46f), Vec3(0.11f, 0.14f, 0.24f), gNight);
+    glUniform3f(glGetUniformLocation(gSceneProg, "uDirLightColor"), dirCol.x, dirCol.y, dirCol.z);
+    glUniform3f(glGetUniformLocation(gSceneProg, "uAmbientColor"), ambCol.x, ambCol.y, ambCol.z);
+    glUniform3f(glGetUniformLocation(gSceneProg, "uFogColor"), skyHor.x, skyHor.y, skyHor.z);
+    glUniform1f(glGetUniformLocation(gSceneProg, "uFogDensity"), 0.015f + 0.010f * gRain);
+    glUniform1f(glGetUniformLocation(gSceneProg, "uShadowStrength"), (1.0f - 0.35f * gRain) * (0.78f - 0.25f * gNight));
 
-        // Top Left
-        glColor3f(
-            (0.25f * skyDay + 0.01f * nightFactor) * (1.0f - skyMist) + 0.28f * skyMist,
-            (0.60f * skyDay + 0.03f * nightFactor) * (1.0f - skyMist) + 0.34f * skyMist,
-            (0.90f * skyDay + 0.11f * nightFactor) * (1.0f - skyMist) + 0.42f * skyMist
-        );
-        glVertex2f(-1.0f, 1.0f);
-    glEnd();
+    // Bind Shadow Map & Diffuse Texture Units
+    glUniform1i(glGetUniformLocation(gSceneProg, "uDiffuseTex"), 0);
+    glUniform1i(glGetUniformLocation(gSceneProg, "uShadowMap"), 1);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, gShadowTex);
 
-
-
-    // Grass strip with sunlit horizon gradient
-    glBegin(GL_QUADS);
-        glColor3f(0.45f, 0.74f, 0.24f);
-        glVertex2f(-1.0f, -0.22f);
-        glVertex2f( 1.0f, -0.22f);
-        glColor3f(0.58f, 0.85f, 0.33f);
-        glVertex2f( 1.0f, -0.10f);
-        glVertex2f(-1.0f, -0.10f);
-    glEnd();
-
-    // Fairground earth with subtle foreground depth gradient
-    glBegin(GL_QUADS);
-        glColor3f(0.94f, 0.73f, 0.47f);
-        glVertex2f(-1.0f, -1.0f);
-        glVertex2f( 1.0f, -1.0f);
-        glColor3f(1.00f, 0.82f, 0.58f);
-        glVertex2f( 1.0f, -0.22f);
-        glVertex2f(-1.0f, -0.22f);
-    glEnd();
-
-    // Subtle dirt pathway leading toward the Entry Gate
-    glBegin(GL_QUADS);
-        glColor4ub(218, 168, 108, 120);
-        glVertex2f(-0.46f, -1.00f);
-        glVertex2f( 0.24f, -1.00f);
-        glColor4ub(228, 182, 124, 90);
-        glVertex2f( 0.14f, -0.22f);
-        glVertex2f(-0.36f, -0.22f);
-    glEnd();
-
-    // Soft glowing sun (fades and sets smoothly during Day -> Night transition)
-    GLfloat sunVis = (1.0f - nightFactor) * (1.0f - 0.55f * rainFactor);
-    if (sunVis > 0.01f) {
-        GLfloat sunY = 0.80f - 0.32f * nightFactor;
-        glColor4ub(255, 224, 92, (GLubyte)(55.0f * sunVis));
-        circleFill(0.84f, sunY, 0.145f);
-        glColor4ub(255, 218, 62, (GLubyte)(110.0f * sunVis));
-        circleFill(0.84f, sunY, 0.118f);
-        glColor4ub(255, 215, 42, (GLubyte)(255.0f * sunVis));
-        circleFill(0.84f, sunY, 0.095f);
-        glColor4ub(255, 238, 125, (GLubyte)(255.0f * sunVis));
-        circleFill(0.84f, sunY, 0.068f);
+    // Build dynamic Point Lights (Entry Gate, Lamp Posts, Stalls, Fireworks Flash)
+    std::vector<PointLight> pls;
+    float nightBoost = 0.25f + 1.25f * gNight;
+    pls.push_back({Vec3( 0.0f, 3.8f, 1.5f), Vec3(1.0f, 0.85f, 0.45f) * nightBoost, 9.0f});
+    pls.push_back({Vec3(-3.4f, 3.0f, 4.4f), Vec3(1.0f, 0.82f, 0.45f) * nightBoost, 8.5f});
+    pls.push_back({Vec3( 3.4f, 3.0f, 4.4f), Vec3(1.0f, 0.82f, 0.45f) * nightBoost, 8.5f});
+    pls.push_back({Vec3(-6.2f, 2.5f, 1.8f), Vec3(1.0f, 0.55f, 0.22f) * nightBoost * (0.5f + 0.5f * std::sin(gTime * 5.2f)), 6.5f});
+    pls.push_back({Vec3( 5.8f, 2.5f, 1.8f), Vec3(0.25f, 0.95f, 0.85f) * nightBoost * (0.5f + 0.5f * std::sin(gTime * 5.2f + 1.7f)), 6.5f});
+    pls.push_back({Vec3( 8.2f, 2.5f, 4.4f), Vec3(0.75f, 0.35f, 1.00f) * nightBoost * (0.5f + 0.5f * std::sin(gTime * 5.2f + 3.1f)), 6.5f});
+    if (gFlashStrength > 0.01f) {
+        pls.push_back({gFlashPos, gFlashColor * (gFlashStrength * 2.8f), 22.0f});
+    }
+    int nPL = std::min<int>(static_cast<int>(pls.size()), 16);
+    glUniform1i(glGetUniformLocation(gSceneProg, "uNumPLights"), nPL);
+    for (int i = 0; i < nPL; ++i) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "uPLightPos[%d]", i);
+        glUniform3f(glGetUniformLocation(gSceneProg, buf), pls[i].pos.x, pls[i].pos.y, pls[i].pos.z);
+        std::snprintf(buf, sizeof(buf), "uPLightColor[%d]", i);
+        glUniform3f(glGetUniformLocation(gSceneProg, buf), pls[i].color.x, pls[i].color.y, pls[i].color.z);
+        std::snprintf(buf, sizeof(buf), "uPLightRadius[%d]", i);
+        glUniform1f(glGetUniformLocation(gSceneProg, buf), pls[i].radius);
     }
 
-    // Cloud colors smoothly adapt for day, rain, and night
-    GLubyte cShadR = (GLubyte)((226.0f * skyDay + 48.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 150.0f * 0.25f * rainFactor);
-    GLubyte cShadG = (GLubyte)((238.0f * skyDay + 60.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 160.0f * 0.25f * rainFactor);
-    GLubyte cShadB = (GLubyte)((250.0f * skyDay + 92.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 172.0f * 0.25f * rainFactor);
-    GLubyte cTopR  = (GLubyte)((255.0f * skyDay + 72.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 185.0f * 0.25f * rainFactor);
-    GLubyte cTopG  = (GLubyte)((255.0f * skyDay + 86.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 195.0f * 0.25f * rainFactor);
-    GLubyte cTopB  = (GLubyte)((255.0f * skyDay + 122.0f * nightFactor) * (1.0f - 0.25f * rainFactor) + 206.0f * 0.25f * rainFactor);
+    DrawContext sceneDC;
+    sceneDC.depthOnly = false;
+    sceneDC.prog = gSceneProg;
+    sceneDC.locModel     = glGetUniformLocation(gSceneProg, "uModel");
+    sceneDC.locUseTex    = glGetUniformLocation(gSceneProg, "uUseTexture");
+    sceneDC.locTexScale  = glGetUniformLocation(gSceneProg, "uTexScale");
+    sceneDC.locTexOffset = glGetUniformLocation(gSceneProg, "uTexOffset");
+    sceneDC.locTint      = glGetUniformLocation(gSceneProg, "uColorTint");
+    sceneDC.locAlpha     = glGetUniformLocation(gSceneProg, "uAlpha");
+    sceneDC.locSpec      = glGetUniformLocation(gSceneProg, "uSpecularStr");
+    sceneDC.locShin      = glGetUniformLocation(gSceneProg, "uShininess");
+    sceneDC.locEmis      = glGetUniformLocation(gSceneProg, "uEmissive");
+    drawSceneGeometry(sceneDC);
 
-    // ==============================
-    // Cloud 1 - Upper Left (round fluffy puffs + soft underside)
-    // ==============================
-    glColor3ub(cShadR, cShadG, cShadB);
-    circleFill(-0.84f, 0.72f, 0.072f);
-    circleFill(-0.77f, 0.71f, 0.085f);
-    circleFill(-0.70f, 0.72f, 0.074f);
-    circleFill(-0.64f, 0.72f, 0.056f);
+    // ------------------------------------------------------------------------
+    // PASS 4: PARTICLES (FOUNTAIN WATER, FIREWORKS, RAIN)
+    // ------------------------------------------------------------------------
+    glDepthMask(GL_FALSE);
+    glEnable(GL_PROGRAM_POINT_SIZE);
 
-    glColor3ub(cTopR, cTopG, cTopB);
-    circleFill(-0.84f, 0.74f, 0.072f);
-    circleFill(-0.77f, 0.78f, 0.102f);
-    circleFill(-0.70f, 0.75f, 0.082f);
-    circleFill(-0.64f, 0.735f, 0.058f);
-
-    // ==============================
-    // Cloud 2 - Upper Middle
-    // ==============================
-    glColor3ub(cShadR, cShadG, cShadB);
-    circleFill(-0.24f, 0.74f, 0.072f);
-    circleFill(-0.16f, 0.73f, 0.090f);
-    circleFill(-0.08f, 0.74f, 0.072f);
-
-    glColor3ub(cTopR, cTopG, cTopB);
-    circleFill(-0.24f, 0.76f, 0.074f);
-    circleFill(-0.16f, 0.79f, 0.108f);
-    circleFill(-0.08f, 0.76f, 0.078f);
-
-    // ==============================
-    // Cloud 3 - Middle Sky
-    // ==============================
-    glColor3ub(cShadR, cShadG, cShadB);
-    circleFill(0.03f, 0.54f, 0.062f);
-    circleFill(0.10f, 0.53f, 0.078f);
-    circleFill(0.17f, 0.54f, 0.062f);
-
-    glColor3ub(cTopR, cTopG, cTopB);
-    circleFill(0.03f, 0.56f, 0.064f);
-    circleFill(0.10f, 0.58f, 0.092f);
-    circleFill(0.17f, 0.56f, 0.066f);
-
-    // ==============================
-    // Mountains with Lit Left & Shaded Right Slopes
-    // ==============================
-    // Mountain 1
-    glBegin(GL_TRIANGLES);
-        glColor3ub(78, 124, 62);
-        glVertex2f(-1.00f, -0.10f); glVertex2f(-0.84f,  0.20f); glVertex2f(-0.80f, -0.10f);
-        glColor3ub(54, 92, 48);
-        glVertex2f(-0.80f, -0.10f); glVertex2f(-0.84f,  0.20f); glVertex2f(-0.56f, -0.10f);
-    glEnd();
-
-    // Mountain 2
-    glBegin(GL_TRIANGLES);
-        glColor3ub(94, 140, 74);
-        glVertex2f(-0.84f, -0.10f); glVertex2f(-0.60f,  0.20f); glVertex2f(-0.58f, -0.10f);
-        glColor3ub(66, 108, 56);
-        glVertex2f(-0.58f, -0.10f); glVertex2f(-0.60f,  0.20f); glVertex2f(-0.34f, -0.10f);
-    glEnd();
-
-    // Mountain 3
-    glBegin(GL_TRIANGLES);
-        glColor3ub(78, 124, 62);
-        glVertex2f(-0.54f, -0.10f); glVertex2f(-0.34f,  0.12f); glVertex2f(-0.33f, -0.10f);
-        glColor3ub(54, 92, 48);
-        glVertex2f(-0.33f, -0.10f); glVertex2f(-0.34f,  0.12f); glVertex2f(-0.18f, -0.10f);
-    glEnd();
-
-    // Mountain 4
-    glBegin(GL_TRIANGLES);
-        glColor3ub(94, 140, 74);
-        glVertex2f(-0.34f, -0.10f); glVertex2f(-0.06f,  0.20f); glVertex2f(-0.05f, -0.10f);
-        glColor3ub(66, 108, 56);
-        glVertex2f(-0.05f, -0.10f); glVertex2f(-0.06f,  0.20f); glVertex2f( 0.16f, -0.10f);
-    glEnd();
-
-    // Mountain 5
-    glBegin(GL_TRIANGLES);
-        glColor3ub(78, 124, 62);
-        glVertex2f(-0.02f, -0.10f); glVertex2f( 0.20f,  0.06f); glVertex2f( 0.19f, -0.10f);
-        glColor3ub(54, 92, 48);
-        glVertex2f( 0.19f, -0.10f); glVertex2f( 0.20f,  0.06f); glVertex2f( 0.34f, -0.10f);
-    glEnd();
-
-    // Mountain 6
-    glBegin(GL_TRIANGLES);
-        glColor3ub(94, 140, 74);
-        glVertex2f(0.18f, -0.10f); glVertex2f(0.36f,  0.04f); glVertex2f(0.36f, -0.10f);
-        glColor3ub(66, 108, 56);
-        glVertex2f(0.36f, -0.10f); glVertex2f(0.36f,  0.04f); glVertex2f(0.54f, -0.10f);
-    glEnd();
-
-    // Mountain 7
-    glBegin(GL_TRIANGLES);
-        glColor3ub(78, 124, 62);
-        glVertex2f(0.36f, -0.10f); glVertex2f(0.64f,  0.06f); glVertex2f(0.62f, -0.10f);
-        glColor3ub(54, 92, 48);
-        glVertex2f(0.62f, -0.10f); glVertex2f(0.64f,  0.06f); glVertex2f(0.80f, -0.10f);
-    glEnd();
-
-    // Mountain 8
-    glBegin(GL_TRIANGLES);
-        glColor3ub(94, 140, 74);
-        glVertex2f(0.68f, -0.10f); glVertex2f(0.94f,  0.06f); glVertex2f(0.92f, -0.10f);
-        glColor3ub(66, 108, 56);
-        glVertex2f(0.92f, -0.10f); glVertex2f(0.94f,  0.06f); glVertex2f(1.10f, -0.10f);
-    glEnd();
-
-    // Draw the two small houses in the village background.
-    house1();
-    house2();
-
-    // ==============================
-    // Ferris Wheel (True Circular Rim, 8 Spokes, 8 Hanging Cabins)
-    // ==============================
-    // A-Frame Supporting Pillars
-    glColor3ub(115, 76, 46);
-    glBegin(GL_QUADS);
-        // Left Leg
-        glVertex2f(0.39f, -0.10f);
-        glVertex2f(0.42f, -0.10f);
-        glVertex2f(0.55f,  0.44f);
-        glVertex2f(0.53f,  0.44f);
-        // Right Leg
-        glVertex2f(0.66f, -0.10f);
-        glVertex2f(0.69f, -0.10f);
-        glVertex2f(0.55f,  0.44f);
-        glVertex2f(0.53f,  0.44f);
-        // Cross Brace
-        glVertex2f(0.435f, 0.06f);
-        glVertex2f(0.645f, 0.06f);
-        glVertex2f(0.640f, 0.085f);
-        glVertex2f(0.440f, 0.085f);
-    glEnd();
-
-    // Wheel Outer Rim & Inner Bracing Ring
-    glColor3ub(132, 86, 44);
-    glLineWidth(4.0f);
-    circleLine(0.54f, 0.44f, 0.28f);
-    glColor3ub(175, 126, 72);
-    glLineWidth(2.0f);
-    circleLine(0.54f, 0.44f, 0.18f);
-
-    // 8 Radial Spokes (rotating with wheelAngle)
-    glColor3ub(150, 102, 56);
-    glLineWidth(2.5f);
-    glBegin(GL_LINES);
-    for (int k = 0; k < 8; k++) {
-        GLfloat a = wheelAngle + (GLfloat)(k * PI / 4.0);
-        GLfloat rx = 0.54f + 0.14f * cos(a);
-        GLfloat ry = 0.44f + 0.28f * sin(a);
-        glVertex2f(0.54f, 0.44f);
-        glVertex2f(rx, ry);
+    // 4a. Water Fountain Particles (Alpha-blended)
+    struct PVert { float x, y, z, r, g, b, a, sz; };
+    std::vector<PVert> waterVerts;
+    for (const auto& wp : gWaterParticles) {
+        if (!wp.active) continue;
+        float t = wp.life / wp.maxLife;
+        waterVerts.push_back({wp.pos.x, wp.pos.y, wp.pos.z, 0.78f, 0.93f, 1.0f, 0.85f * (1.0f - t), 0.14f});
     }
-    glEnd();
-    glLineWidth(1.0f);
+    if (!waterVerts.empty()) {
+        glUseProgram(gParticleProg);
+        glUniformMatrix4fv(glGetUniformLocation(gParticleProg, "uView"), 1, GL_FALSE, view.m);
+        glUniformMatrix4fv(glGetUniformLocation(gParticleProg, "uProj"), 1, GL_FALSE, proj.m);
+        glUniform1f(glGetUniformLocation(gParticleProg, "uScreenH"), static_cast<float>(gHeight));
+        glUniform1i(glGetUniformLocation(gParticleProg, "uMode"), 1);
+        glBindVertexArray(gPartVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, gPartVBO);
+        glBufferData(GL_ARRAY_BUFFER, waterVerts.size() * sizeof(PVert), waterVerts.data(), GL_DYNAMIC_DRAW);
+        glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(waterVerts.size()));
+    }
 
-    // Central Hub & Axle
-    glColor3ub(214, 161, 71);
-    circleFill(0.54f, 0.44f, 0.055f);
-    glColor3ub(107, 69, 36);
-    circleLine(0.54f, 0.44f, 0.055f);
-    circleFill(0.54f, 0.44f, 0.015f);
-
-    // 8 Hanging Gondola Cabins (staying upright as wheel rotates)
-    for (int k = 0; k < 8; k++) {
-        GLfloat a = wheelAngle + (GLfloat)(k * PI / 4.0);
-        GLfloat cx = 0.54f + 0.14f * cos(a);
-        GLfloat cy = 0.44f + 0.28f * sin(a);
-
-        // Pivot pin on rim
-        glColor3ub(95, 62, 34);
-        circleFill(cx, cy, 0.008f);
-
-        // Hanger rod
-        glColor3ub(95, 62, 34);
-        glLineWidth(1.8f);
-        glBegin(GL_LINES);
-            glVertex2f(cx, cy);
-            glVertex2f(cx, cy - 0.014f);
-            glVertex2f(cx - 0.015f, cy - 0.032f);
-            glVertex2f(cx - 0.015f, cy - 0.052f);
-            glVertex2f(cx + 0.015f, cy - 0.032f);
-            glVertex2f(cx + 0.015f, cy - 0.052f);
-        glEnd();
-        glLineWidth(1.0f);
-
-        // Alternating Roof Color
-        if (k % 2 == 0) {
-            glColor3ub(56, 128, 178);
-        } else {
-            glColor3ub(214, 78, 68);
+    // 4b. Firework Particles (Additive Glow)
+    if (!gFireworks.empty()) {
+        std::vector<PVert> fwVerts;
+        for (const auto& fp : gFireworks) {
+            float t = clampf(fp.life / fp.maxLife, 0.0f, 1.0f);
+            float alpha = fp.isRocket ? 1.0f : (1.0f - t * t);
+            float sz = fp.isRocket ? 0.34f : 0.32f * (1.0f - 0.45f * t);
+            fwVerts.push_back({fp.pos.x, fp.pos.y, fp.pos.z, fp.color.x, fp.color.y, fp.color.z, alpha, sz});
         }
-        glBegin(GL_TRIANGLES);
-            glVertex2f(cx, cy - 0.012f);
-            glVertex2f(cx + 0.025f, cy - 0.034f);
-            glVertex2f(cx - 0.025f, cy - 0.034f);
-        glEnd();
-
-        // Gondola Basket
-        glColor3ub(236, 184, 76);
-        glBegin(GL_POLYGON);
-            glVertex2f(cx - 0.020f, cy - 0.052f);
-            glVertex2f(cx + 0.020f, cy - 0.052f);
-            glVertex2f(cx + 0.016f, cy - 0.076f);
-            glVertex2f(cx - 0.016f, cy - 0.076f);
-        glEnd();
-        glColor3ub(145, 92, 42);
-        glBegin(GL_QUADS);
-            glVertex2f(cx - 0.021f, cy - 0.049f);
-            glVertex2f(cx + 0.021f, cy - 0.049f);
-            glVertex2f(cx + 0.021f, cy - 0.055f);
-            glVertex2f(cx - 0.021f, cy - 0.055f);
-        glEnd();
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glUseProgram(gParticleProg);
+        glUniformMatrix4fv(glGetUniformLocation(gParticleProg, "uView"), 1, GL_FALSE, view.m);
+        glUniformMatrix4fv(glGetUniformLocation(gParticleProg, "uProj"), 1, GL_FALSE, proj.m);
+        glUniform1f(glGetUniformLocation(gParticleProg, "uScreenH"), static_cast<float>(gHeight));
+        glUniform1i(glGetUniformLocation(gParticleProg, "uMode"), 0);
+        glBindVertexArray(gPartVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, gPartVBO);
+        glBufferData(GL_ARRAY_BUFFER, fwVerts.size() * sizeof(PVert), fwVerts.data(), GL_DYNAMIC_DRAW);
+        glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(fwVerts.size()));
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
-
-
-    // ==============================
-
-// ==========================================
-    // VILLAGE MARKET STALL
-    // ==========================================
-
-    // Back wall (shaded interior)
-    glColor3ub(182, 138, 88);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.86f, -0.23f);
-        glVertex2f(-0.50f, -0.23f);
-        glVertex2f(-0.50f, -0.055f);
-        glVertex2f(-0.86f, -0.055f);
-    glEnd();
-
-    // Two supporting pillars
-    glColor3ub(112, 70, 42);
-    glBegin(GL_QUADS);
-        // Left pillar
-        glVertex2f(-0.90f, -0.34f);
-        glVertex2f(-0.86f, -0.34f);
-        glVertex2f(-0.86f, -0.025f);
-        glVertex2f(-0.90f, -0.025f);
-
-        // Right pillar
-        glVertex2f(-0.50f, -0.34f);
-        glVertex2f(-0.46f, -0.34f);
-        glVertex2f(-0.46f, -0.025f);
-        glVertex2f(-0.50f, -0.025f);
-    glEnd();
-
-    // ==========================================
-    // PITCHED RED ROOF WITH RIDGE HIGHLIGHT
-    // ==========================================
-    glColor3ub(190, 35, 30);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.96f, -0.025f);
-        glVertex2f(-0.68f,  0.125f);
-        glVertex2f(-0.40f, -0.025f);
-        glVertex2f(-0.44f, -0.065f);
-        glVertex2f(-0.92f, -0.065f);
-    glEnd();
-    glColor3ub(220, 62, 52);
-    glBegin(GL_TRIANGLES);
-        glVertex2f(-0.96f, -0.025f);
-        glVertex2f(-0.68f,  0.125f);
-        glVertex2f(-0.68f, -0.025f);
-    glEnd();
-
-    // ==========================================
-    // ROOF SUPPORT BEAM
-    // ==========================================
-    glColor3ub(112, 65, 38);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.94f, -0.055f);
-        glVertex2f(-0.42f, -0.055f);
-        glVertex2f(-0.42f, -0.075f);
-        glVertex2f(-0.94f, -0.075f);
-    glEnd();
-
-    // ==========================================
-    // SIX COLOURFUL TRIANGULAR FLAGS ON SMALL STALL
-    // ==========================================
-    glBegin(GL_TRIANGLES);
-        glColor3ub(255, 210, 35);
-        glVertex2f(-0.88f, -0.075f); glVertex2f(-0.82f, -0.075f); glVertex2f(-0.85f, -0.125f);
-        glColor3ub(35, 190, 85);
-        glVertex2f(-0.81f, -0.075f); glVertex2f(-0.75f, -0.075f); glVertex2f(-0.78f, -0.125f);
-        glColor3ub(45, 115, 220);
-        glVertex2f(-0.74f, -0.075f); glVertex2f(-0.68f, -0.075f); glVertex2f(-0.71f, -0.125f);
-        glColor3ub(235, 55, 65);
-        glVertex2f(-0.67f, -0.075f); glVertex2f(-0.61f, -0.075f); glVertex2f(-0.64f, -0.125f);
-        glColor3ub(255, 135, 35);
-        glVertex2f(-0.60f, -0.075f); glVertex2f(-0.54f, -0.075f); glVertex2f(-0.57f, -0.125f);
-        glColor3ub(245, 105, 170);
-        glVertex2f(-0.53f, -0.075f); glVertex2f(-0.47f, -0.075f); glVertex2f(-0.50f, -0.125f);
-    glEnd();
-
-    // Stall owner: round head, rounded hair, eyes, and shirt
-    glColor3ub(35, 26, 22);
-    circleFill(-0.68f, -0.149f, 0.023f);
-    glColor3ub(245, 195, 150);
-    circleFill(-0.68f, -0.156f, 0.021f);
-    glColor3ub(35, 26, 22);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.691f, -0.151f);
-        glVertex2f(-0.689f, -0.141f);
-        glVertex2f(-0.680f, -0.136f);
-        glVertex2f(-0.671f, -0.141f);
-        glVertex2f(-0.669f, -0.151f);
-        glVertex2f(-0.676f, -0.147f);
-        glVertex2f(-0.684f, -0.147f);
-    glEnd();
-    circleFill(-0.684f, -0.156f, 0.0025f);
-    circleFill(-0.676f, -0.156f, 0.0025f);
-    glColor3ub(205, 65, 145);
-    glBegin(GL_POLYGON);
-        glVertex2f(-0.704f, -0.180f);
-        glVertex2f(-0.656f, -0.180f);
-        glVertex2f(-0.652f, -0.240f);
-        glVertex2f(-0.708f, -0.240f);
-    glEnd();
-
-    // ==========================================
-    // STALL COUNTER
-    // ==========================================
-    glColor3ub(105, 65, 39);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.86f, -0.34f);
-        glVertex2f(-0.50f, -0.34f);
-        glVertex2f(-0.50f, -0.255f);
-        glVertex2f(-0.86f, -0.255f);
-    glEnd();
-    glColor3ub(122, 78, 48);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.845f, -0.326f);
-        glVertex2f(-0.515f, -0.326f);
-        glVertex2f(-0.515f, -0.268f);
-        glVertex2f(-0.845f, -0.268f);
-    glEnd();
-
-    // Counter top
-    glColor3ub(195, 136, 80);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.89f, -0.255f);
-        glVertex2f(-0.47f, -0.255f);
-        glVertex2f(-0.50f, -0.225f);
-        glVertex2f(-0.86f, -0.225f);
-    glEnd();
-
-    // ==========================================
-    // THREE REALISTIC CLAY POTS ON THE COUNTER
-    // ==========================================
-    glColor3ub(178, 88, 46);
-    circleFill(-0.80f, -0.205f, 0.026f);
-    circleFill(-0.68f, -0.205f, 0.026f);
-    circleFill(-0.56f, -0.205f, 0.026f);
-    glColor3ub(135, 62, 32);
-    glBegin(GL_QUADS);
-        glVertex2f(-0.808f, -0.182f); glVertex2f(-0.792f, -0.182f); glVertex2f(-0.794f, -0.172f); glVertex2f(-0.806f, -0.172f);
-        glVertex2f(-0.688f, -0.182f); glVertex2f(-0.672f, -0.182f); glVertex2f(-0.674f, -0.172f); glVertex2f(-0.686f, -0.172f);
-        glVertex2f(-0.568f, -0.182f); glVertex2f(-0.552f, -0.182f); glVertex2f(-0.554f, -0.172f); glVertex2f(-0.566f, -0.172f);
-    glEnd();
-    glColor3ub(212, 124, 78);
-    circleFill(-0.804f, -0.197f, 0.0055f);
-    circleFill(-0.684f, -0.197f, 0.0055f);
-    circleFill(-0.564f, -0.197f, 0.0055f);
-    glColor3ub(103, 58, 37);
-    circleLine(-0.80f, -0.205f, 0.026f);
-    circleLine(-0.68f, -0.205f, 0.026f);
-    circleLine(-0.56f, -0.205f, 0.026f);
-
-    // Roll-down shutter closes left market stall at night
-    if (nightFactor > 0.01f) {
-        GLfloat sTop = -0.075f;
-        GLfloat sBot = -0.075f - 0.150f * nightFactor;
-        glColor3ub(92, 98, 108);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.86f, sTop);
-            glVertex2f(-0.50f, sTop);
-            glVertex2f(-0.50f, sBot);
-            glVertex2f(-0.86f, sBot);
-        glEnd();
-        glColor3ub(64, 70, 78);
-        glLineWidth(1.2f);
-        glBegin(GL_LINES);
-        for (GLfloat y = sTop - 0.022f; y > sBot + 0.008f; y -= 0.022f) {
-            glVertex2f(-0.86f, y); glVertex2f(-0.50f, y);
+    // 4c. 3D Rain Lines
+    if (gRain > 0.01f) {
+        struct LVert { float x, y, z, r, g, b, a; };
+        std::vector<LVert> rVerts;
+        rVerts.reserve(gRainDrops.size() * 2);
+        for (const auto& d : gRainDrops) {
+            rVerts.push_back({d.x, d.y, d.z, 0.78f, 0.88f, 1.0f, 0.48f * gRain});
+            rVerts.push_back({d.x - 0.09f, d.y - 0.55f, d.z, 0.78f, 0.88f, 1.0f, 0.16f * gRain});
         }
-        glEnd();
-        glColor3ub(54, 58, 66);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.86f, sBot + 0.010f);
-            glVertex2f(-0.50f, sBot + 0.010f);
-            glVertex2f(-0.50f, sBot);
-            glVertex2f(-0.86f, sBot);
-        glEnd();
-        glLineWidth(1.0f);
-        if (nightFactor > 0.65f) {
-            glColor3ub(135, 32, 32);
-            glBegin(GL_QUADS);
-                glVertex2f(-0.725f, -0.130f); glVertex2f(-0.635f, -0.130f);
-                glVertex2f(-0.635f, -0.172f); glVertex2f(-0.725f, -0.172f);
-            glEnd();
-            glColor3ub(240, 235, 225);
-            glRasterPos2f(-0.713f, -0.158f);
-            const char cls[] = "CLOSED";
-            for (int c = 0; cls[c] != '\0'; c++) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_10, cls[c]);
-        }
+        glUseProgram(gLineProg);
+        glUniformMatrix4fv(glGetUniformLocation(gLineProg, "uView"), 1, GL_FALSE, view.m);
+        glUniformMatrix4fv(glGetUniformLocation(gLineProg, "uProj"), 1, GL_FALSE, proj.m);
+        glBindVertexArray(gLineVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, gLineVBO);
+        glBufferData(GL_ARRAY_BUFFER, rVerts.size() * sizeof(LVert), rVerts.data(), GL_DYNAMIC_DRAW);
+        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(rVerts.size()));
     }
-
-
-    // Left Pillar
-
-    // ==============================
-
-
-
-    glColor3ub(128, 84, 51);
-
-
-
-    glBegin(GL_POLYGON);
-
-        glVertex2f(-0.36f, -0.22f);
-
-        glVertex2f(-0.36f,  0.40f);
-
-        glVertex2f(-0.38f,  0.42f);
-
-        glVertex2f(-0.40f,  0.42f);
-
-        glVertex2f(-0.42f,  0.40f);
-
-        glVertex2f(-0.42f, -0.22f);
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Right Pillar
-
-    // ==============================
-
-
-
-    glColor3ub(128, 84, 51);
-
-
-
-    glBegin(GL_POLYGON);
-
-        glVertex2f(0.20f, -0.22f);
-
-        glVertex2f(0.20f,  0.40f);
-
-        glVertex2f(0.18f,  0.42f);
-
-        glVertex2f(0.16f,  0.42f);
-
-        glVertex2f(0.14f,  0.40f);
-
-        glVertex2f(0.14f, -0.22f);
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Banner Cloth
-
-    // ==============================
-
-
-
-    glColor3ub(255, 227, 161);
-
-
-
-    glBegin(GL_QUADS);
-
-
-
-        // Left Section
-
-        glVertex2f(-0.36f, 0.24f);
-
-        glVertex2f(-0.24f, 0.22f);
-
-        glVertex2f(-0.24f, 0.36f);
-
-        glVertex2f(-0.36f, 0.40f);
-
-
-
-        // Middle Section
-
-        glVertex2f(-0.24f, 0.22f);
-
-        glVertex2f( 0.02f, 0.22f);
-
-        glVertex2f( 0.02f, 0.36f);
-
-        glVertex2f(-0.24f, 0.36f);
-
-
-
-        // Right Section
-
-        glVertex2f(0.02f, 0.22f);
-
-        glVertex2f(0.14f, 0.24f);
-
-        glVertex2f(0.14f, 0.40f);
-
-        glVertex2f(0.02f, 0.36f);
-
-
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Banner Border
-
-    // ==============================
-
-
-
-    glColor3ub(166, 107, 51);
-
-    glLineWidth(2.0f);
-
-
-
-    glBegin(GL_LINE_LOOP);
-
-        glVertex2f( 0.14f, 0.24f);
-
-        glVertex2f( 0.14f, 0.40f);
-
-        glVertex2f( 0.02f, 0.36f);
-
-        glVertex2f(-0.24f, 0.36f);
-
-        glVertex2f(-0.36f, 0.40f);
-
-        glVertex2f(-0.36f, 0.24f);
-
-        glVertex2f(-0.24f, 0.22f);
-
-        glVertex2f( 0.02f, 0.22f);
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Rope Supports
-
-    // ==============================
-
-
-
-    glColor3ub(77, 51, 31);
-
-
-
-    glBegin(GL_LINES);
-
-
-
-        // Left Support
-
-        glVertex2f(-0.40f, 0.40f);
-
-        glVertex2f(-0.40f, 0.48f);
-
-
-
-        // Right Support
-
-        glVertex2f(0.14f, 0.40f);
-
-        glVertex2f(0.14f, 0.48f);
-
-
-
-        // Left Rope
-
-        glVertex2f(-0.40f, 0.48f);
-
-        glVertex2f(-0.24f, 0.46f);
-
-
-
-        // Middle Rope
-
-        glVertex2f(-0.24f, 0.46f);
-
-        glVertex2f( 0.02f, 0.46f);
-
-
-
-        // Right Rope
-
-        glVertex2f(0.02f, 0.46f);
-
-        glVertex2f(0.14f, 0.48f);
-
-
-
-    glEnd();
-
-
-
-    glLineWidth(1.0f);
-
-
-
-
-
-    // ==============================
-
-    // Decorative Triangular Flags
-
-    // ==============================
-
-
-
-    glBegin(GL_TRIANGLES);
-
-
-
-        // Flag 1 - Red
-
-        glColor3ub(230, 64, 51);
-
-        glVertex2f(0.14f, 0.48f);
-
-        glVertex2f(0.02f, 0.46f);
-
-        glVertex2f(0.08f, 0.40f);
-
-
-
-        // Flag 2 - Yellow
-
-        glColor3ub(255, 199, 38);
-
-        glVertex2f( 0.00f, 0.46f);
-
-        glVertex2f(-0.10f, 0.46f);
-
-        glVertex2f(-0.04f, 0.38f);
-
-
-
-        // Flag 3 - Green
-
-        glColor3ub(51, 166, 77);
-
-        glVertex2f(-0.12f, 0.46f);
-
-        glVertex2f(-0.22f, 0.46f);
-
-        glVertex2f(-0.16f, 0.38f);
-
-
-
-        // Flag 4 - Blue
-
-        glColor3ub(64, 115, 217);
-
-        glVertex2f(-0.24f, 0.46f);
-
-        glVertex2f(-0.36f, 0.48f);
-
-        glVertex2f(-0.30f, 0.40f);
-
-
-
-    glEnd();
-
-
-
-
-
-    // ==============================
-
-    // Banner Text
-
-    // ==============================
-
-
-
-    glColor3ub(140, 26, 26);
-
-
-
-    glRasterPos2f(-0.305f, 0.28f);
-
-
-
-    const char text[] = "Village Carnival - Entry Gate";
-
-
-
-    for(int i = 0; text[i] != '\0'; i++)
-
-    {
-
-        glutBitmapCharacter(
-
-            GLUT_BITMAP_HELVETICA_18, text[i]
-
-        );
-
-    }
-
-
-
-
-
-    // New coordinate-based structure and person
-    drawCoordinateStructureAndPerson();
-    drawPinwheelStall(); // Newly added pinwheel stall
-
-    // ==========================================
-    // THREE CARNIVAL VISITORS (moving left and right with walking bounce)
-    // ==========================================
-    GLfloat bob1 = 0.005f * fabs(sin(walkPhase));
-    GLfloat bob2 = 0.005f * fabs(sin(walkPhase + 1.2f));
-    GLfloat bob3 = 0.004f * fabs(sin(walkPhase * 1.15f + 2.4f));
-
-    // Visitor 1 - blue shirt and trousers
-    drawCarnivalHuman(human1X, -0.085f + bob1, 0.92f, 25, 75, 220, 0);
-
-    // Visitor 2 - purple sari
-    drawCarnivalHuman(human2X, -0.085f + bob2, 0.92f, 150, 30, 190, 1);
-
-    // Visitor 3 - yellow shirt, smaller child (wears yellow raincoat when raining)
-    drawCarnivalHuman(human3X, -0.265f + bob3, 0.72f, 245, 220, 20, 2);
-
-    // ==============================
-    // Green Bushes Behind the Fences (round overlapping foliage + 5-petal flowers)
-    // ==============================
-
-    // LEFT BUSH
-    glColor3ub(18, 112, 35);
-    circleFill(-0.96f, -0.78f, 0.105f);
-    circleFill(-0.89f, -0.73f, 0.125f);
-    circleFill(-0.81f, -0.74f, 0.115f);
-    circleFill(-0.74f, -0.78f, 0.100f);
-
-    glColor3ub(38, 150, 46);
-    circleFill(-0.94f, -0.73f, 0.085f);
-    circleFill(-0.86f, -0.68f, 0.098f);
-    circleFill(-0.78f, -0.72f, 0.085f);
-
-    glColor3ub(62, 174, 64);
-    circleFill(-0.87f, -0.66f, 0.058f);
-    circleFill(-0.79f, -0.69f, 0.048f);
-
-    // RIGHT BUSH
-    glColor3ub(18, 112, 35);
-    circleFill(0.73f, -0.78f, 0.100f);
-    circleFill(0.80f, -0.74f, 0.115f);
-    circleFill(0.88f, -0.73f, 0.125f);
-    circleFill(0.95f, -0.78f, 0.105f);
-
-    glColor3ub(38, 150, 46);
-    circleFill(0.76f, -0.72f, 0.085f);
-    circleFill(0.84f, -0.68f, 0.098f);
-    circleFill(0.92f, -0.73f, 0.085f);
-
-    glColor3ub(62, 174, 64);
-    circleFill(0.83f, -0.66f, 0.058f);
-    circleFill(0.91f, -0.69f, 0.048f);
-
-    // ==============================
-    // 5-Petal Flowers on Both Bushes
-    // ==============================
-    const GLfloat flowerX[] = {-0.94f, -0.86f, -0.78f, -0.90f, -0.82f, 0.76f, 0.84f, 0.92f, 0.80f, 0.89f};
-    const GLfloat flowerY[] = {-0.69f, -0.63f, -0.68f, -0.64f, -0.69f, -0.68f, -0.63f, -0.69f, -0.65f, -0.69f};
-    const GLubyte flowerR[] = {235, 255, 255, 255, 235, 235, 255, 255, 255, 235};
-    const GLubyte flowerG[] = { 48, 220, 255, 115,  48,  48, 220, 255, 115,  48};
-    const GLubyte flowerB[] = { 62,  45, 255, 175,  62,  62,  45, 255, 175,  62};
-    for (int f = 0; f < 10; f++) {
-        glColor3ub(flowerR[f], flowerG[f], flowerB[f]);
-        for (int p = 0; p < 5; p++) {
-            GLfloat ang = (GLfloat)(p * 2.0 * PI / 5.0);
-            circleFill(flowerX[f] + 0.0045f * cos(ang), flowerY[f] + 0.009f * sin(ang), 0.008f);
-        }
-        glColor3ub(255, 200, 35);
-        circleFill(flowerX[f], flowerY[f], 0.0055f);
-    }
-
-    // ==============================
-    // Bottom Left and Bottom Right Pointed Picket Fences
-    // ==============================
-
-    // BOTTOM LEFT FENCE
-    glColor3ub(128, 70, 35);
-    glBegin(GL_QUADS);
-        // Horizontal rails
-        glVertex2f(-1.00f, -0.79f); glVertex2f(-0.67f, -0.79f); glVertex2f(-0.67f, -0.755f); glVertex2f(-1.00f, -0.755f);
-        glVertex2f(-1.00f, -0.89f); glVertex2f(-0.67f, -0.89f); glVertex2f(-0.67f, -0.855f); glVertex2f(-1.00f, -0.855f);
-        glVertex2f(-1.00f, -0.98f); glVertex2f(-0.67f, -0.98f); glVertex2f(-0.67f, -0.945f); glVertex2f(-1.00f, -0.945f);
-        // Vertical pickets
-        glVertex2f(-0.98f, -0.99f); glVertex2f(-0.945f, -0.99f); glVertex2f(-0.945f, -0.72f); glVertex2f(-0.98f, -0.72f);
-        glVertex2f(-0.85f, -0.99f); glVertex2f(-0.815f, -0.99f); glVertex2f(-0.815f, -0.72f); glVertex2f(-0.85f, -0.72f);
-        glVertex2f(-0.72f, -0.99f); glVertex2f(-0.685f, -0.99f); glVertex2f(-0.685f, -0.72f); glVertex2f(-0.72f, -0.72f);
-    glEnd();
-    glColor3ub(148, 86, 46);
-    glBegin(GL_TRIANGLES);
-        glVertex2f(-0.98f, -0.72f); glVertex2f(-0.945f, -0.72f); glVertex2f(-0.9625f, -0.685f);
-        glVertex2f(-0.85f, -0.72f); glVertex2f(-0.815f, -0.72f); glVertex2f(-0.8325f, -0.685f);
-        glVertex2f(-0.72f, -0.72f); glVertex2f(-0.685f, -0.72f); glVertex2f(-0.7025f, -0.685f);
-    glEnd();
-
-    // BOTTOM RIGHT FENCE
-    glColor3ub(128, 70, 35);
-    glBegin(GL_QUADS);
-        // Horizontal rails
-        glVertex2f(0.66f, -0.79f); glVertex2f(1.00f, -0.79f); glVertex2f(1.00f, -0.755f); glVertex2f(0.66f, -0.755f);
-        glVertex2f(0.66f, -0.89f); glVertex2f(1.00f, -0.89f); glVertex2f(1.00f, -0.855f); glVertex2f(0.66f, -0.855f);
-        glVertex2f(0.66f, -0.98f); glVertex2f(1.00f, -0.98f); glVertex2f(1.00f, -0.945f); glVertex2f(0.66f, -0.945f);
-        // Vertical pickets
-        glVertex2f(0.67f, -0.99f); glVertex2f(0.705f, -0.99f); glVertex2f(0.705f, -0.72f); glVertex2f(0.67f, -0.72f);
-        glVertex2f(0.815f, -0.99f); glVertex2f(0.85f, -0.99f); glVertex2f(0.85f, -0.72f); glVertex2f(0.815f, -0.72f);
-        glVertex2f(0.945f, -0.99f); glVertex2f(0.98f, -0.99f); glVertex2f(0.98f, -0.72f); glVertex2f(0.945f, -0.72f);
-    glEnd();
-    glColor3ub(148, 86, 46);
-    glBegin(GL_TRIANGLES);
-        glVertex2f(0.67f, -0.72f); glVertex2f(0.705f, -0.72f); glVertex2f(0.6875f, -0.685f);
-        glVertex2f(0.815f, -0.72f); glVertex2f(0.85f, -0.72f); glVertex2f(0.8325f, -0.685f);
-        glVertex2f(0.945f, -0.72f); glVertex2f(0.98f, -0.72f); glVertex2f(0.9625f, -0.685f);
-    glEnd();
-
-    // ==============================
-    // Night Transition Overlay, Moon, Stars, & Warm Carnival Lights
-    // ==============================
-    if (nightFactor > 0.01f) {
-        // Ambient night darkening over the scene
-        glColor4f(0.02f, 0.04f, 0.14f, 0.48f * nightFactor);
-        glBegin(GL_QUADS);
-            glVertex2f(-1.0f, -1.0f);
-            glVertex2f( 1.0f, -1.0f);
-            glVertex2f( 1.0f,  1.0f);
-            glVertex2f(-1.0f,  1.0f);
-        glEnd();
-
-        // Twinkling stars in upper sky
-        for (int s = 0; s < 36; s++) {
-            GLfloat sx = -0.96f + ((s * 173 + 37) % 192) / 100.0f;
-            GLfloat sy =  0.34f + ((s * 97 + 13) % 62) / 100.0f;
-            if ((sx > 0.72f && sy > 0.68f)) continue;
-            GLfloat twinkle = 0.65f + 0.35f * sin(walkPhase * 0.4f + s * 1.1f);
-            glColor4ub(240, 246, 255, (GLubyte)(235.0f * nightFactor * twinkle * (1.0f - 0.7f * rainFactor)));
-            circleFill(sx, sy, (s % 3 == 0) ? 0.0055f : 0.0038f);
-        }
-
-        // Glowing moon rising smoothly
-        GLfloat moonVis = nightFactor * (1.0f - 0.45f * rainFactor);
-        GLfloat moonY = 0.55f + 0.25f * nightFactor;
-        glColor4ub(190, 215, 255, (GLubyte)(45.0f * moonVis));
-        circleFill(0.84f, moonY, 0.145f);
-        glColor4ub(215, 232, 255, (GLubyte)(95.0f * moonVis));
-        circleFill(0.84f, moonY, 0.112f);
-        glColor4ub(242, 246, 255, (GLubyte)(255.0f * moonVis));
-        circleFill(0.84f, moonY, 0.085f);
-        glColor4ub(210, 222, 240, (GLubyte)(140.0f * moonVis));
-        circleFill(0.855f, moonY + 0.018f, 0.016f);
-        circleFill(0.822f, moonY - 0.022f, 0.012f);
-
-        // Warm glowing house windows at night
-        GLubyte winA = (GLubyte)(220.0f * nightFactor);
-        glColor4ub(255, 218, 110, winA);
-        glBegin(GL_QUADS);
-            glVertex2f(-0.318f, -0.078f); glVertex2f(-0.282f, -0.078f); glVertex2f(-0.282f, -0.042f); glVertex2f(-0.318f, -0.042f);
-            glVertex2f(-0.031f, -0.041f); glVertex2f(-0.013f, -0.041f); glVertex2f(-0.013f, -0.015f); glVertex2f(-0.031f, -0.015f);
-            glVertex2f( 0.053f, -0.041f); glVertex2f( 0.071f, -0.041f); glVertex2f( 0.071f, -0.015f); glVertex2f( 0.053f, -0.015f);
-        glEnd();
-
-        // Warm carnival lights along Entry Gate and Ferris Wheel (all shops are closed at night)
-        const GLfloat bulbX[] = {
-            -0.36f, -0.26f, -0.16f, -0.06f, 0.04f, 0.14f
-        };
-        const GLfloat bulbY[] = {
-             0.47f,  0.46f,  0.46f,  0.46f,  0.46f,  0.47f
-        };
-        for (int b = 0; b < 6; b++) {
-            glColor4ub(255, 225, 110, (GLubyte)(95.0f * nightFactor));
-            circleFill(bulbX[b], bulbY[b], 0.016f);
-            glColor4ub(255, 245, 185, (GLubyte)(245.0f * nightFactor));
-            circleFill(bulbX[b], bulbY[b], 0.007f);
-        }
-        // Ferris wheel hub & rotating cabin glow
-        glColor4ub(255, 220, 100, (GLubyte)(105.0f * nightFactor));
-        circleFill(0.54f, 0.44f, 0.030f);
-        for (int k = 0; k < 8; k++) {
-            GLfloat a = wheelAngle + (GLfloat)(k * PI / 4.0);
-            GLfloat cx = 0.54f + 0.14f * cos(a);
-            GLfloat cy = 0.44f + 0.28f * sin(a);
-            glColor4ub(255, 225, 115, (GLubyte)(165.0f * nightFactor));
-            circleFill(cx, cy - 0.044f, 0.011f);
-        }
-    }
-
-    // ==============================
-    // Rain Effect (Press N to start/stop)
-    // ==============================
-    if (rainFactor > 0.01f) {
-        // Subtle cool rain mist
-        glColor4f(0.32f, 0.38f, 0.48f, 0.16f * rainFactor);
-        glBegin(GL_QUADS);
-            glVertex2f(-1.0f, -1.0f);
-            glVertex2f( 1.0f, -1.0f);
-            glVertex2f( 1.0f,  1.0f);
-            glVertex2f(-1.0f,  1.0f);
-        glEnd();
-
-        glLineWidth(1.3f);
-        glBegin(GL_LINES);
-        for (int i = 0; i < 160; i++) {
-            GLfloat rx = -1.0f + ((i * 73 + 19) % 200) / 100.0f;
-            GLfloat base = ((i * 137 + 41) % 200) / 100.0f;
-            GLfloat ry = 1.05f - fmod(base + rainOffset * (0.9f + (i % 3) * 0.15f), 2.1f);
-            rx -= (1.05f - ry) * 0.12f;
-            if (rx < -1.05f) rx += 2.1f;
-
-            glColor4f(0.76f, 0.88f, 1.00f, 0.58f * rainFactor);
-            glVertex2f(rx, ry);
-            glVertex2f(rx - 0.012f, ry - 0.065f);
-
-            // Small centered splash ripple on the ground
-            if (ry < -0.25f && (i % 4 == 0)) {
-                glColor4f(0.84f, 0.92f, 1.00f, 0.35f * rainFactor);
-                glVertex2f(rx - 0.020f, ry - 0.066f);
-                glVertex2f(rx - 0.004f, ry - 0.066f);
-            }
-        }
-        glEnd();
-        glLineWidth(1.0f);
-    }
-
-   glutSwapBuffers();
-
-}
-
-void keyboard(unsigned char key, int x, int y) {
-    if (key == 'm' || key == 'M') {
-        isNight = !isNight;
-    } else if (key == 'n' || key == 'N') {
-        isRaining = !isRaining;
-    }
-}
-
-void specialKeys(int key, int x, int y) {
-    if (key == GLUT_KEY_UP) {
-        if (wheelSpeed < 3) wheelSpeed++;
-    } else if (key == GLUT_KEY_DOWN) {
-        if (wheelSpeed > -3) wheelSpeed--;
-    }
+    glDepthMask(GL_TRUE);
+
+    // ------------------------------------------------------------------------
+    // PASS 5: ON-SCREEN HUD
+    // ------------------------------------------------------------------------
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(gHudProg);
+    glBindVertexArray(gHudVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, gHudVBO);
+
+    drawHudRect(-0.98f, 0.83f, 1.96f, 0.14f, Vec3(0.05f, 0.07f, 0.12f), 0.58f);
+    char status[160];
+    std::snprintf(status, sizeof(status),
+        "M:DAY/NIGHT(%s)  N:RAIN(%s)  F:FIREWORKS  UP/DN:WHEEL(%+dX)  C:CAM(%d/4)  WASD+MOUSE:MOVE",
+        gIsNight ? "NIGHT" : "DAY", gIsRaining ? "ON" : "OFF", gWheelSpeed, gCamPreset + 1);
+    drawHudText(-0.96f, 0.875f, 0.021f, 0.045f, status, Vec3(0.96f, 0.96f, 0.92f));
+    glEnable(GL_DEPTH_TEST);
+
+    glutSwapBuffers();
 }
 
 void timer(int value) {
-    // Rotate Ferris wheel based on speed multiplier (-3x to +3x)
-    wheelAngle += wheelSpeed * 0.010f;
+    float dt = 0.016f;
+    gTime += dt;
 
-    // Move the three carnival visitors smoothly left and right
-    walkPhase += 0.14f;
+    // Camera keyboard movement (WASD + QE)
+    Vec3 fwd = getCamForward();
+    Vec3 right = normalize(cross(fwd, Vec3(0.0f, 1.0f, 0.0f)));
+    float moveSpd = 8.0f * dt;
+    if (gKeyDown['w'] || gKeyDown['W']) gCamPos = gCamPos + fwd * moveSpd;
+    if (gKeyDown['s'] || gKeyDown['S']) gCamPos = gCamPos - fwd * moveSpd;
+    if (gKeyDown['a'] || gKeyDown['A']) gCamPos = gCamPos - right * moveSpd;
+    if (gKeyDown['d'] || gKeyDown['D']) gCamPos = gCamPos + right * moveSpd;
+    if (gKeyDown['q'] || gKeyDown['Q']) gCamPos.y -= moveSpd;
+    if (gKeyDown['e'] || gKeyDown['E']) gCamPos.y += moveSpd;
+    gCamPos.y = clampf(gCamPos.y, 0.8f, 24.0f);
 
-    human1X += 0.0018f * human1Dir;
-    if (human1X > -0.08f) { human1X = -0.08f; human1Dir = -1.0f; }
-    if (human1X < -0.42f) { human1X = -0.42f; human1Dir =  1.0f; }
+    // Ferris Wheel Rotation (-3x to +3x)
+    gWheelAngle += gWheelSpeed * 0.45f * dt;
 
-    human2X += 0.0015f * human2Dir;
-    if (human2X >  0.34f) { human2X =  0.34f; human2Dir = -1.0f; }
-    if (human2X <  0.00f) { human2X =  0.00f; human2Dir =  1.0f; }
+    // Walking 3D Visitors
+    gWalkPhase += 5.5f * dt;
+    gHumanX[0] += 1.05f * dt * gHumanDir[0];
+    if (gHumanX[0] > -0.8f) { gHumanX[0] = -0.8f; gHumanDir[0] = -1.0f; }
+    if (gHumanX[0] < -4.2f) { gHumanX[0] = -4.2f; gHumanDir[0] =  1.0f; }
 
-    human3X += 0.0021f * human3Dir;
-    if (human3X >  0.72f) { human3X =  0.72f; human3Dir = -1.0f; }
-    if (human3X <  0.40f) { human3X =  0.40f; human3Dir =  1.0f; }
+    gHumanX[1] += 0.90f * dt * gHumanDir[1];
+    if (gHumanX[1] >  3.2f) { gHumanX[1] =  3.2f; gHumanDir[1] = -1.0f; }
+    if (gHumanX[1] <  0.2f) { gHumanX[1] =  0.2f; gHumanDir[1] =  1.0f; }
 
-    // Smooth Day <-> Night transition
-    if (isNight && nightFactor < 1.0f) {
-        nightFactor += 0.025f;
-        if (nightFactor > 1.0f) nightFactor = 1.0f;
-    } else if (!isNight && nightFactor > 0.0f) {
-        nightFactor -= 0.025f;
-        if (nightFactor < 0.0f) nightFactor = 0.0f;
+    gHumanX[2] += 1.25f * dt * gHumanDir[2];
+    if (gHumanX[2] >  5.5f) { gHumanX[2] =  5.5f; gHumanDir[2] = -1.0f; }
+    if (gHumanX[2] <  2.5f) { gHumanX[2] =  2.5f; gHumanDir[2] =  1.0f; }
+
+    // Animated Clouds & Birds
+    for (auto& c : gClouds) {
+        c.x += c.speed * dt;
+        if (c.x > 22.0f) c.x = -22.0f;
+    }
+    for (auto& b : gBirds) {
+        b.x += b.speed * dt;
+        b.wingPhase += 7.2f * dt;
+        if (b.x > 20.0f) b.x = -20.0f;
     }
 
-    // Smooth Rain On/Off transition
-    if (isRaining && rainFactor < 1.0f) {
-        rainFactor += 0.04f;
-        if (rainFactor > 1.0f) rainFactor = 1.0f;
-    } else if (!isRaining && rainFactor > 0.0f) {
-        rainFactor -= 0.04f;
-        if (rainFactor < 0.0f) rainFactor = 0.0f;
+    // Animated Water Fountain Particles (rise & fall back into circular pool)
+    Vec3 fOrigin(0.0f, 1.72f, 5.2f);
+    for (auto& wp : gWaterParticles) {
+        if (!wp.active) {
+            wp.life += dt;
+            if (wp.life >= wp.maxLife * 0.4f) {
+                wp.active = true;
+                float ang = randf(0.0f, 2.0f * PI);
+                float spdOut = randf(0.25f, 1.25f);
+                wp.pos = fOrigin;
+                wp.vel = Vec3(spdOut * std::cos(ang), randf(2.9f, 4.4f), spdOut * std::sin(ang));
+                wp.life = 0.0f;
+                wp.maxLife = randf(1.0f, 1.5f);
+            }
+        } else {
+            wp.life += dt;
+            wp.vel.y -= 6.8f * dt; // Gravity brings water particles back down!
+            wp.pos = wp.pos + wp.vel * dt;
+            if (wp.pos.y <= 0.28f || wp.life >= wp.maxLife) {
+                wp.active = false;
+                wp.life = 0.0f;
+            }
+        }
     }
-    if (rainFactor > 0.0f) {
-        rainOffset += 0.038f;
-        if (rainOffset > 2.1f) rainOffset -= 2.1f;
+
+    // Also launch a celebratory firework trail behind rockets
+    for (size_t i = 0; i < gFireworks.size();) {
+        auto& fp = gFireworks[i];
+        fp.life += dt;
+        if (fp.isRocket) {
+            fp.vel.y -= 1.2f * dt;
+            fp.pos = fp.pos + fp.vel * dt;
+            if (fp.life >= fp.maxLife) {
+                Vec3 p = fp.pos, col = fp.color;
+                gFireworks.erase(gFireworks.begin() + i);
+                explodeFirework(p, col);
+                continue;
+            }
+        } else {
+            fp.vel.y -= 2.8f * dt;
+            fp.vel = fp.vel * 0.985f;
+            fp.pos = fp.pos + fp.vel * dt;
+            if (fp.life >= fp.maxLife || fp.pos.y < 0.05f) {
+                gFireworks.erase(gFireworks.begin() + i);
+                continue;
+            }
+        }
+        ++i;
+    }
+    gFlashStrength = std::max(0.0f, gFlashStrength - 1.8f * dt);
+
+    // Day/Night & Rain Smooth Transitions
+    if (gIsNight && gNight < 1.0f) gNight = std::min(1.0f, gNight + 1.1f * dt);
+    if (!gIsNight && gNight > 0.0f) gNight = std::max(0.0f, gNight - 1.1f * dt);
+
+    if (gIsRaining && gRain < 1.0f) gRain = std::min(1.0f, gRain + 1.5f * dt);
+    if (!gIsRaining && gRain > 0.0f) gRain = std::max(0.0f, gRain - 1.5f * dt);
+
+    if (gRain > 0.01f) {
+        for (auto& d : gRainDrops) {
+            d.y -= 14.5f * dt;
+            d.x -= 2.4f * dt;
+            if (d.y < 0.0f) {
+                d.y = randf(12.0f, 16.0f);
+                d.x = randf(-18.0f, 18.0f);
+                d.z = randf(-16.0f, 14.0f);
+            }
+        }
     }
 
     glutPostRedisplay();
     glutTimerFunc(16, timer, 0);
 }
 
-
-
-
-
-
-
-int main(int argc, char** argv) {
-
-   glutInit(&argc, argv);
-
-   glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_MULTISAMPLE);
-
-   glutInitWindowSize(1200, 600);
-
-   glutInitWindowPosition(50, 50);
-
-   glutCreateWindow("Computer Graphics Project - Village Carnival");
-
-   glEnable(GL_BLEND);
-
-   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-   glEnable(GL_LINE_SMOOTH);
-
-   glHint(GL_LINE_SMOOTH_HINT, GL_NICEST);
-
-   glEnable(GL_POINT_SMOOTH);
-
-   glHint(GL_POINT_SMOOTH_HINT, GL_NICEST);
-
-   glShadeModel(GL_SMOOTH);
-
-   glutDisplayFunc(display);
-
-   glutKeyboardFunc(keyboard);
-
-   glutSpecialFunc(specialKeys);
-
-   glutTimerFunc(16, timer, 0);
-
-   glutMainLoop();
-
-   return 0;
-
+void keyboardDown(unsigned char key, int x, int y) {
+    gKeyDown[key] = true;
+    if (key == 'm' || key == 'M') gIsNight = !gIsNight;
+    else if (key == 'n' || key == 'N') gIsRaining = !gIsRaining;
+    else if (key == 'f' || key == 'F') spawnFireworkRocket();
+    else if (key == 'c' || key == 'C') setCameraPreset(gCamPreset + 1);
 }
 
+void keyboardUp(unsigned char key, int x, int y) {
+    gKeyDown[key] = false;
+}
 
+void specialKeys(int key, int x, int y) {
+    if (key == GLUT_KEY_UP && gWheelSpeed < 3) gWheelSpeed++;
+    else if (key == GLUT_KEY_DOWN && gWheelSpeed > -3) gWheelSpeed--;
+}
+
+void mouseBtn(int button, int state, int x, int y) {
+    if (button == GLUT_LEFT_BUTTON) {
+        gMouseDrag = (state == GLUT_DOWN);
+        gLastMouseX = x;
+        gLastMouseY = y;
+    } else if (button == 3 && state == GLUT_DOWN) {
+        gCamFov = clampf(gCamFov - 2.5f, 25.0f, 70.0f);
+    } else if (button == 4 && state == GLUT_DOWN) {
+        gCamFov = clampf(gCamFov + 2.5f, 25.0f, 70.0f);
+    }
+}
+
+void mouseMotion(int x, int y) {
+    if (!gMouseDrag) return;
+    gCamYaw   += (x - gLastMouseX) * 0.25f;
+    gCamPitch = clampf(gCamPitch - (y - gLastMouseY) * 0.25f, -75.0f, 65.0f);
+    gLastMouseX = x;
+    gLastMouseY = y;
+}
+
+void reshape(int w, int h) {
+    gWidth = std::max(w, 1);
+    gHeight = std::max(h, 1);
+}
+
+// ============================================================================
+// 9. INITIALIZATION & ENTRY POINT
+// ============================================================================
+void initGLResources() {
+    gShadowProg   = createProgram(SHADOW_VS, SHADOW_FS);
+    gSceneProg    = createProgram(SCENE_VS, SCENE_FS);
+    gSkyProg      = createProgram(SKY_VS, SKY_FS);
+    gParticleProg = createProgram(PARTICLE_VS, PARTICLE_FS);
+    gLineProg     = createProgram(LINE_VS, LINE_FS);
+    gHudProg      = createProgram(HUD_VS, HUD_FS);
+
+    // Shadow Map FBO
+    glGenFramebuffers(1, &gShadowFBO);
+    glGenTextures(1, &gShadowTex);
+    glBindTexture(GL_TEXTURE_2D, gShadowTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, SHADOW_SIZE, SHADOW_SIZE, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    float border[] = {1.0f, 1.0f, 1.0f, 1.0f};
+    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+    glBindFramebuffer(GL_FRAMEBUFFER, gShadowFBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, gShadowTex, 0);
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    // 3D Geometry Meshes
+    gBox     = buildBoxMesh();
+    gPlane   = buildPlaneMesh(40, 72.0f);
+    gSphere  = buildSphereMesh(18, 28);
+    gCyl     = buildCylinderMesh(28, 1.0f);
+    gCone    = buildCylinderMesh(28, 0.0f);
+    gTorus   = buildTorusMesh(1.0f, 0.022f, 48, 12);
+    gPyramid = buildPyramidMesh();
+
+    // Sky fullscreen quad
+    float skyQuad[] = {-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1};
+    glGenVertexArrays(1, &gSkyVAO);
+    glGenBuffers(1, &gSkyVBO);
+    glBindVertexArray(gSkyVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, gSkyVBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(skyQuad), skyQuad, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+
+    // Dynamic Particles VAO
+    glGenVertexArrays(1, &gPartVAO);
+    glGenBuffers(1, &gPartVBO);
+    glBindVertexArray(gPartVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, gPartVBO);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(7 * sizeof(float)));
+    glEnableVertexAttribArray(2);
+
+    // Dynamic Lines VAO
+    glGenVertexArrays(1, &gLineVAO);
+    glGenBuffers(1, &gLineVBO);
+    glBindVertexArray(gLineVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, gLineVBO);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 7 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+
+    // HUD Quad VAO
+    float hudQuad[] = {0,0, 0,1, 1,0, 1,1, 1,1, 1,0, 0,0, 0,1, 1,1, 1,0, 0,1, 0,0};
+    glGenVertexArrays(1, &gHudVAO);
+    glGenBuffers(1, &gHudVBO);
+    glBindVertexArray(gHudVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, gHudVBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(hudQuad), hudQuad, GL_DYNAMIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+    glBindVertexArray(0);
+
+    initTextures();
+}
+
+int main(int argc, char** argv) {
+    glutInit(&argc, argv);
+    glutInitContextVersion(3, 3);
+    glutInitContextProfile(GLUT_CORE_PROFILE);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH | GLUT_MULTISAMPLE);
+    glutInitWindowSize(gWidth, gHeight);
+    glutInitWindowPosition(40, 40);
+    glutCreateWindow("Village Fair 3D - GLSL Phong, Shadow Mapping, Fireworks & Fountain");
+
+    if (!gladLoadGL()) {
+        std::printf("Failed to initialize GLAD\n");
+        return 1;
+    }
+
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_MULTISAMPLE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    initGLResources();
+    initEntities();
+    setCameraPreset(0);
+
+    glutDisplayFunc(display);
+    glutReshapeFunc(reshape);
+    glutKeyboardFunc(keyboardDown);
+    glutKeyboardUpFunc(keyboardUp);
+    glutSpecialFunc(specialKeys);
+    glutMouseFunc(mouseBtn);
+    glutMotionFunc(mouseMotion);
+    glutTimerFunc(16, timer, 0);
+    glutMainLoop();
+    return 0;
+}

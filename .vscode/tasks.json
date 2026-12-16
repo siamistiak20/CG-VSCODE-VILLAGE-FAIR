@@ -8,6 +8,13 @@
             "args": [
                 "-g",
                 "-std=c++17",
+                "-static-libgcc",
+                "-static-libstdc++",
+                "-Xlinker",
+                "-Bstatic",
+                "-lpthread",
+                "-Xlinker",
+                "-Bdynamic",
                 "-I${workspaceFolder}/include",
                 "-IC:/freeglut/include",
                 "-L${workspaceFolder}/lib",
